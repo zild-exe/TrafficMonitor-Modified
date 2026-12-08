@@ -120,6 +120,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Download packaged archives
         uses: actions/download-artifact@v4
@@ -135,6 +136,9 @@ jobs:
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           BODY=$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null || true)
+          if echo "$BODY" | head -n 1 | grep -q "^TrafficMonitor "; then
+            BODY=$(echo "$BODY" | tail -n +2 | sed '/./,$!d')
+          fi
           if [ -n "$BODY" ]; then
             {
               echo "body<<EOF_RELEASE_BODY"
