@@ -1,0 +1,154 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'V*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. V1.86-mod1)'
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x64
+            arch: x64
+            build_target: TrafficMonitor.sln
+            configuration: Release
+            platform: x64
+            bin_dir: Bin/x64/Release
+            is_lite: false
+          - name: x64_Lite
+            arch: x64
+            build_target: TrafficMonitor/TrafficMonitor.vcxproj
+            configuration: Release (lite)
+            platform: x64
+            bin_dir: Bin/x64/Release (lite)
+            is_lite: true
+          - name: x86
+            arch: x86
+            build_target: TrafficMonitor.sln
+            configuration: Release
+            platform: x86
+            bin_dir: Bin/Release
+            is_lite: false
+          - name: x86_Lite
+            arch: x86
+            build_target: TrafficMonitor/TrafficMonitor.vcxproj
+            configuration: Release (lite)
+            platform: Win32
+            bin_dir: Bin/Release (lite)
+            is_lite: true
+          - name: arm64ec
+            arch: arm64ec
+            build_target: TrafficMonitor.sln
+            configuration: Release
+            platform: ARM64EC
+            bin_dir: Bin/ARM64EC/Release
+            is_lite: false
+          - name: arm64ec_Lite
+            arch: arm64ec
+            build_target: TrafficMonitor/TrafficMonitor.vcxproj
+            configuration: Release (lite)
+            platform: ARM64EC
+            bin_dir: Bin/ARM64EC/Release (lite)
+            is_lite: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build TrafficMonitor (${{ matrix.name }})
+        shell: pwsh
+        run: |
+          msbuild "${{ matrix.build_target }}" "/t:Build" "-p:Configuration=${{ matrix.configuration }}" "-p:Platform=${{ matrix.platform }}" "-p:PlatformToolset=v143" "/m"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $stageRoot = Join-Path $env:RUNNER_TEMP "pkg_${{ matrix.name }}"
+          $appDir = Join-Path $stageRoot "TrafficMonitor"
+          if (Test-Path $stageRoot) { Remove-Item $stageRoot -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+
+          Copy-Item "${{ matrix.bin_dir }}/TrafficMonitor.exe" -Destination $appDir -Force
+
+          if ("${{ matrix.is_lite }}" -ne "true") {
+            $dllDir = if ("${{ matrix.arch }}" -eq "arm64ec") { "Bin/x64/Release" } else { "${{ matrix.bin_dir }}" }
+            Copy-Item "$dllDir/OpenHardwareMonitorApi.dll" -Destination $appDir -Force
+            Copy-Item "$dllDir/LibreHardwareMonitorLib.dll" -Destination $appDir -Force
+          }
+
+          Copy-Item "TrafficMonitor/skins" -Destination (Join-Path $appDir "skins") -Recurse -Force
+          $testSkin = Join-Path $appDir "skins/xml_test"
+          if (Test-Path $testSkin) { Remove-Item $testSkin -Recurse -Force }
+
+          Copy-Item "TrafficMonitor/language" -Destination (Join-Path $appDir "language") -Recurse -Force
+
+          $outDir = "release-zips"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $zipPath = Join-Path $outDir "TrafficMonitor_${tag}_${{ matrix.name }}.zip"
+          Compress-Archive -Path $appDir -DestinationPath $zipPath -Force
+
+      - name: Upload release zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: release-zips/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download packaged archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Extract release notes from tag annotation
+        id: notes
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          BODY=$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null || true)
+          if [ -n "$BODY" ]; then
+            {
+              echo "body<<EOF_RELEASE_BODY"
+              echo "$BODY"
+              echo "EOF_RELEASE_BODY"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.notes.outputs.tag }}
+          name: "TrafficMonitor ${{ steps.notes.outputs.tag }}"
+          body: ${{ steps.notes.outputs.body }}
+          generate_release_notes: ${{ steps.notes.outputs.body == '' }}
+          target_commitish: ${{ github.sha }}
+          files: release-assets/*.zip
