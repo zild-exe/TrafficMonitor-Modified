@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include "BaseDialog.h"
+#include "ModernUIHelper.h"
 
 // CSetItemOrderDlg 对话框
 
@@ -29,7 +30,7 @@ public:
 
 private:
     CTaskbarItemOrderHelper m_item_order;   //显示项目的顺序
-    CCheckListBox m_list_ctrl;
+    CModernCheckListBox m_list_ctrl;
     DisplayItemSet m_display_item;        //要显示的内置项目
     StringSet m_plugin_item;            //要显示的插件项目
     std::vector<CommonDisplayItem> m_all_displayed_item;    //在列表中显示的所有项目

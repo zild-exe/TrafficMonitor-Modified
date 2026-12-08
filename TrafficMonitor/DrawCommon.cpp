@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "DrawCommon.h"
 #include "TrafficMonitor.h"
 
@@ -158,42 +158,65 @@ void CDrawCommon::DrawRectOutLine(CRect rect, COLORREF color, int width, bool do
 
 void CDrawCommon::GetRegionFromImage(CRgn& rgn, CBitmap& cBitmap, int threshold)
 {
-    CDC memDC;
-
-    memDC.CreateCompatibleDC(NULL);
-    CBitmap* pOldMemBmp = NULL;
-    pOldMemBmp = memDC.SelectObject(&cBitmap);
-
-    //创建总的窗体区域，初始region为0
-    rgn.CreateRectRgn(0, 0, 0, 0);
-
-    BITMAP bit;
-    cBitmap.GetBitmap(&bit); //取得位图参数，这里要用到位图的长和宽
-    int y;
-    for (y = 0; y < bit.bmHeight; y++)
+    BITMAP bit{};
+    if (!cBitmap.GetBitmap(&bit) || bit.bmWidth <= 0 || bit.bmHeight <= 0)
     {
-        CRgn rgnTemp; //保存临时region
-        int iX = 0;
-        do
-        {
-            //跳过透明色找到下一个非透明色的点.
-            while (iX < bit.bmWidth && GetColorBritness(memDC.GetPixel(iX, y)) <= threshold)
-                iX++;
-            int iLeftX = iX; //记住这个起始点
-
-            //寻找下个透明色的点
-            while (iX < bit.bmWidth && GetColorBritness(memDC.GetPixel(iX, y)) > threshold)
-                ++iX;
-
-            //创建一个包含起点与重点间高为1像素的临时“region”
-            rgnTemp.CreateRectRgn(iLeftX, y, iX, y + 1);
-            rgn.CombineRgn(&rgn, &rgnTemp, RGN_OR);
-
-            //删除临时"region",否则下次创建时和出错
-            rgnTemp.DeleteObject();
-        } while (iX < bit.bmWidth);
+        rgn.CreateRectRgn(0, 0, 0, 0);
+        return;
     }
-    memDC.DeleteDC();
+
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = bit.bmWidth;
+    bmi.bmiHeader.biHeight = -bit.bmHeight; // top-down scan
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    HDC hdc = ::CreateCompatibleDC(NULL);
+    std::vector<RGBQUAD> pixels(static_cast<size_t>(bit.bmWidth) * static_cast<size_t>(bit.bmHeight));
+    ::GetDIBits(hdc, static_cast<HBITMAP>(cBitmap.GetSafeHandle()), 0, bit.bmHeight, pixels.data(), &bmi, DIB_RGB_COLORS);
+    ::DeleteDC(hdc);
+
+    std::vector<RECT> rects;
+    rects.reserve(static_cast<size_t>(bit.bmHeight) * 2);
+    for (int y = 0; y < bit.bmHeight; y++)
+    {
+        const RGBQUAD* row = pixels.data() + static_cast<size_t>(y) * bit.bmWidth;
+        int iX = 0;
+        while (iX < bit.bmWidth)
+        {
+            while (iX < bit.bmWidth && ((row[iX].rgbRed + row[iX].rgbGreen + row[iX].rgbBlue) / 3) <= threshold)
+                iX++;
+            int iLeftX = iX;
+            while (iX < bit.bmWidth && ((row[iX].rgbRed + row[iX].rgbGreen + row[iX].rgbBlue) / 3) > threshold)
+                iX++;
+            if (iX > iLeftX)
+                rects.push_back(RECT{ iLeftX, y, iX, y + 1 });
+        }
+    }
+
+    if (rects.empty())
+    {
+        rgn.CreateRectRgn(0, 0, 0, 0);
+        return;
+    }
+
+    const size_t dataSize = sizeof(RGNDATAHEADER) + rects.size() * sizeof(RECT);
+    std::vector<BYTE> rgnBuf(dataSize);
+    RGNDATA* pRgnData = reinterpret_cast<RGNDATA*>(rgnBuf.data());
+    pRgnData->rdh.dwSize = sizeof(RGNDATAHEADER);
+    pRgnData->rdh.iType = RDH_RECTANGLES;
+    pRgnData->rdh.nCount = static_cast<DWORD>(rects.size());
+    pRgnData->rdh.nRgnSize = static_cast<DWORD>(rects.size() * sizeof(RECT));
+    pRgnData->rdh.rcBound = RECT{ 0, 0, bit.bmWidth, bit.bmHeight };
+    std::memcpy(pRgnData->Buffer, rects.data(), rects.size() * sizeof(RECT));
+
+    HRGN hRgn = ::ExtCreateRegion(nullptr, static_cast<DWORD>(dataSize), pRgnData);
+    if (hRgn != nullptr)
+        rgn.Attach(hRgn);
+    else
+        rgn.CreateRectRgn(0, 0, 0, 0);
 }
 
 int CDrawCommon::GetColorBritness(COLORREF color)
@@ -302,13 +325,13 @@ void DrawCommonHelper::ImageDrawAreaConvert(CSize image_size, CPoint& start_poin
 void DrawCommonHelper::GetBitmapAlphaPixel(HBITMAP hBitmap, std::set<Point>& points)
 {
     points.clear();
-    BITMAP bm;
-    GetObject(hBitmap, sizeof(BITMAP), &bm);
+    BITMAP bm{};
+    if (!GetObject(hBitmap, sizeof(BITMAP), &bm) || bm.bmWidth <= 0 || bm.bmHeight <= 0)
+        return;
 
     int width = bm.bmWidth;
     int height = bm.bmHeight;
 
-    // 获取位图的像素数据
     BITMAPINFO bmpInfo = { 0 };
     bmpInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmpInfo.bmiHeader.biWidth = width;
@@ -318,38 +341,30 @@ void DrawCommonHelper::GetBitmapAlphaPixel(HBITMAP hBitmap, std::set<Point>& poi
     bmpInfo.bmiHeader.biCompression = BI_RGB;
 
     HDC hdc = CreateCompatibleDC(NULL);
-    SelectObject(hdc, hBitmap);
-
-    // 分配内存存储位图像素
-    RGBQUAD* pPixels = new RGBQUAD[width * height];
-    GetDIBits(hdc, hBitmap, 0, height, pPixels, &bmpInfo, DIB_RGB_COLORS);
-
-    // 遍历所有像素点
-    for (int y = 0; y < height; ++y)
-    {
-        for (int x = 0; x < width; ++x)
-        {
-            int index = y * width + x;
-            //添加alpha值为0的像素点
-            if (pPixels[index].rgbReserved == 0)
-                points.insert(Point(x, y));
-        }
-    }
-
-    delete[] pPixels;
+    std::vector<RGBQUAD> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
+    GetDIBits(hdc, hBitmap, 0, height, pixels.data(), &bmpInfo, DIB_RGB_COLORS);
     DeleteDC(hdc);
 
+    for (int y = 0; y < height; ++y)
+    {
+        const size_t rowBase = static_cast<size_t>(y) * width;
+        for (int x = 0; x < width; ++x)
+        {
+            if (pixels[rowBase + x].rgbReserved == 0)
+                points.emplace_hint(points.end(), x, y);
+        }
+    }
 }
 
-void DrawCommonHelper::FixBitmapTextAlpha(HBITMAP hBitmap, BYTE alpha, std::set<Point> alpha_points)
+void DrawCommonHelper::FixBitmapTextAlpha(HBITMAP hBitmap, BYTE alpha, const std::set<Point>& alpha_points)
 {
-    BITMAP bm;
-    GetObject(hBitmap, sizeof(BITMAP), &bm);
+    BITMAP bm{};
+    if (!GetObject(hBitmap, sizeof(BITMAP), &bm) || bm.bmWidth <= 0 || bm.bmHeight <= 0)
+        return;
 
     int width = bm.bmWidth;
     int height = bm.bmHeight;
 
-    // 获取位图的像素数据
     BITMAPINFO bmpInfo = { 0 };
     bmpInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmpInfo.bmiHeader.biWidth = width;
@@ -359,27 +374,20 @@ void DrawCommonHelper::FixBitmapTextAlpha(HBITMAP hBitmap, BYTE alpha, std::set<
     bmpInfo.bmiHeader.biCompression = BI_RGB;
 
     HDC hdc = CreateCompatibleDC(NULL);
-    SelectObject(hdc, hBitmap);
+    std::vector<RGBQUAD> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
+    GetDIBits(hdc, hBitmap, 0, height, pixels.data(), &bmpInfo, DIB_RGB_COLORS);
 
-    // 分配内存存储位图像素
-    RGBQUAD* pPixels = new RGBQUAD[width * height];
-    GetDIBits(hdc, hBitmap, 0, height, pPixels, &bmpInfo, DIB_RGB_COLORS);
-
-    // 遍历所有像素
     for (int y = 0; y < height; ++y)
     {
+        const size_t rowBase = static_cast<size_t>(y) * width;
         for (int x = 0; x < width; ++x)
         {
-            int index = y * width + x;
-            //如果检测到alpha值为0，但是却不在alpha_points里，将其修正为正确的alpha值
-            if (pPixels[index].rgbReserved == 0 && !alpha_points.contains(Point(x, y)))
-                pPixels[index].rgbReserved = alpha; // 设置Alpha通道
+            RGBQUAD& px = pixels[rowBase + x];
+            if (px.rgbReserved == 0 && !alpha_points.contains(Point(x, y)))
+                px.rgbReserved = alpha;
         }
     }
 
-    // 将修改后的像素数据写回位图
-    SetDIBits(hdc, hBitmap, 0, height, pPixels, &bmpInfo, DIB_RGB_COLORS);
-
-    delete[] pPixels;
+    SetDIBits(hdc, hBitmap, 0, height, pixels.data(), &bmpInfo, DIB_RGB_COLORS);
     DeleteDC(hdc);
 }

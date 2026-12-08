@@ -1,6 +1,7 @@
-﻿#pragma once
+#pragma once
 #include "CommonData.h"
 #include "BaseDialog.h"
+#include "ModernUIHelper.h"
 
 // CSelectConnectionsDlg 对话框
 
@@ -20,7 +21,7 @@ public:
 #endif
 
 private:
-    CCheckListBox m_list_ctrl;
+    CModernCheckListBox m_list_ctrl;
     std::vector<std::wstring> m_all_connection_names;
     StringSet m_connections_hide;
 

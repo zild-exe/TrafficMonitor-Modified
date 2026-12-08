@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "Win11TaskbarDlg.h"
 #include "WindowsSettingHelper.h"
 
@@ -82,7 +82,11 @@ void CWin11TaskbarDlg::AdjustTaskbarWndPos(bool force_adjust)
         //if (m_rcTaskbar.Height() > m_rect.Height() && m_rect.bottom > m_rcTaskbar.Height())
         //    m_rect.MoveToY(m_rcTaskbar.Height() - m_rect.Height());
 
-        MoveWindow(m_rect);
+        CRect rcCur;
+        GetWindowRect(&rcCur);
+        ::MapWindowPoints(nullptr, GetParentHwnd(), reinterpret_cast<LPPOINT>(&rcCur), 2);
+        if (rcCur != m_rect)
+            MoveWindow(m_rect);
     }
 }
 

@@ -1,4 +1,4 @@
-﻿
+
 // TrafficMonitor.h : PROJECT_NAME 应用程序的主头文件
 //
 
@@ -135,6 +135,7 @@ public:
 
     bool SetAutoRunByRegistry(bool auto_run);       //通过注册表实现开机自启动
     bool SetAutoRunByTaskScheduler(bool auto_run);  //通过任务计划实现开机自启动
+    void EnsureStartupAppsRegistered();             //确保在 Windows 11 Startup apps 中可见并迁移旧任务计划
 
     //获取系统信息文本
     CString GetSystemInfoString();

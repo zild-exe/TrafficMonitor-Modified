@@ -1,4 +1,4 @@
-﻿
+
 // TrafficMonitorDlg.h : 头文件
 //
 
@@ -22,9 +22,12 @@
 #include "AboutDlg.h"
 #include "PdhHardwareQuery/CPUUsage.h"
 #include "PdhHardwareQuery/CpuFreq.h"
+#include "PdhHardwareQuery/CpuTemperature.h"
 #include "PdhHardwareQuery/GpuUsage.h"
 #include "PdhHardwareQuery/DiskUsage.h"
 #include "HistoryTrafficFile.h"
+#include <atomic>
+#include <mutex>
 
 // CTrafficMonitorDlg 对话框
 class CTrafficMonitorDlg : public CDialog
@@ -70,6 +73,11 @@ protected:
     CPdhCpuFreq m_cpu_freq_helper;
     CPdhGPUUsage m_gpu_usage_helper;
     CPdhDiskUsage m_disk_usage_helper;
+#ifndef WITHOUT_TEMPERATURE
+    CPdhCpuTemperature m_cpu_temp_helper;
+    int m_cpu_temp_miss_cnt{ 0 };
+#endif
+    int m_hdd_usage_miss_cnt{ 0 };
 
     bool m_get_disk_usage_by_pdh{};
 
@@ -131,9 +139,15 @@ protected:
 
     void DoMonitorAcquisition();    //获取一次监控信息
     static UINT MonitorThreadCallback(LPVOID dwUser);   //获取监控信息的线程函数
-    bool m_monitor_data_required{ false };          //线程中需要获取监控数据标志，当需要获取监控数据时置为true，获取到一次监控数据时置为false
-    bool m_is_thread_exit{ false }; //线程退出标志
+    std::atomic<bool> m_monitor_data_required{ false };          //线程中需要获取监控数据标志，当需要获取监控数据时置为true，获取到一次监控数据时置为false
+    std::atomic<bool> m_is_thread_exit{ false }; //线程退出标志
+    std::atomic<bool> m_need_reinit_connection{ false };
+    CEvent m_monitorWakeEvent{ FALSE, FALSE };
+    CEvent m_threadExitSignal{ FALSE, TRUE };
     CEvent m_threadExitEvent;       //用于通知主线程工作线程已退出
+    std::recursive_mutex m_net_data_mutex;
+    std::mutex m_error_mutex;
+    CString m_pending_error_msg;
 public:
     void ExitMonitorThread();       //停止监控线程
 

@@ -1,10 +1,13 @@
-﻿// HistoryTrafficCalendarDlg.cpp: 实现文件
+// HistoryTrafficCalendarDlg.cpp: 实现文件
 //
 
 #include "stdafx.h"
 #include "TrafficMonitor.h"
 #include "HistoryTrafficCalendarDlg.h"
 #include "afxdialogex.h"
+#include "ModernUIHelper.h"
+#include <gdiplus.h>
+#include <algorithm>
 
 
 // CHistoryTrafficCalendarDlg 对话框
@@ -188,169 +191,193 @@ BOOL CHistoryTrafficCalendarDlg::OnInitDialog()
 
 void CHistoryTrafficCalendarDlg::OnPaint()
 {
-    CPaintDC dc(this); // device context for painting
-                       // TODO: 在此处添加消息处理程序代码
-                       // 不为绘图消息调用 CTabDlg::OnPaint()
+    CPaintDC dc(this);
     CRect wndRect;
     GetWindowRect(wndRect);
-    const int width = theApp.DPI(40);       //日历中每一个格子的宽度
-    const int height = theApp.DPI(30);      //日历中第一个格子的高度
+    const auto& pal = ModernUI::GetPalette();
+    int dpi = ModernUI::GetWindowDpi(m_hWnd);
+
+    const int width = theApp.DPI(42);
+    const int height = theApp.DPI(32);
+    const int gap = theApp.DPI(3);
     m_draw_rect.left = m_start_x;
     m_draw_rect.top = m_start_y;
-    //m_draw_rect.right = m_draw_rect.left + (CALENDAR_WIDTH*width);
-    m_draw_rect.right = wndRect.Width() - m_start_x;
-    m_draw_rect.bottom = m_draw_rect.top + ((CALENDAR_HEIGHT + 2) * height) + theApp.DPI(20);
+    m_draw_rect.right = (std::max)(static_cast<int>(m_draw_rect.left + CALENDAR_WIDTH * width + theApp.DPI(150)), static_cast<int>(wndRect.Width() - m_start_x));
+    m_draw_rect.bottom = m_draw_rect.top + ((CALENDAR_HEIGHT + 2) * height) + theApp.DPI(48);
 
-    //使用双缓冲绘图
     CDrawDoubleBuffer draw_double_buffer(&dc, m_draw_rect);
-
-    //绘图
+    CDC* pMemDC = draw_double_buffer.GetMemDC();
     CDrawCommon draw;
-    draw.Create(draw_double_buffer.GetMemDC(), this);
-    draw.FillRect(CRect(0, 0, m_draw_rect.Width(), m_draw_rect.Height()), RGB(255, 255, 255));      //填充白色背景色
-    CRect rect{};
-    rect.left = 0;
-    rect.top = 0;
-    rect.right = rect.left + width;
-    rect.bottom = rect.top + height;
-    //画星期的行
+    draw.Create(pMemDC, this);
+    pMemDC->FillSolidRect(CRect(0, 0, m_draw_rect.Width(), m_draw_rect.Height()), pal.bg_window);
+
+    Gdiplus::Graphics g(pMemDC->GetSafeHdc());
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
+
+    auto addRounded = [](Gdiplus::GraphicsPath& path, float x, float y, float w, float h, float r) {
+        float d = (std::min)(r * 2.0f, (std::min)(w, h));
+        if (d <= 0.5f) { path.AddRectangle(Gdiplus::RectF(x, y, w, h)); return; }
+        path.AddArc(x, y, d, d, 180.0f, 90.0f);
+        path.AddArc(x + w - d, y, d, d, 270.0f, 90.0f);
+        path.AddArc(x + w - d, y + h - d, d, d, 0.0f, 90.0f);
+        path.AddArc(x, y + h - d, d, d, 90.0f, 90.0f);
+        path.CloseFigure();
+    };
+    auto toGdip = [](COLORREF cr, BYTE a = 255) {
+        return Gdiplus::Color(a, GetRValue(cr), GetGValue(cr), GetBValue(cr));
+    };
+
+    const float dayRadius = static_cast<float>(theApp.DPI(5));
+    const COLORREF weekendTint = pal.is_dark ? RGB(220, 95, 95) : RGB(196, 54, 54);
+    const COLORREF weekdayHdrBg = pal.is_dark ? pal.bg_card_alt : ModernUI::BlendColor(pal.bg_card, pal.accent, 0.14);
+    const COLORREF weekendHdrBg = pal.is_dark ? RGB(68, 38, 40) : RGB(253, 232, 232);
+
+    // Weekday headers
     for (int i{}; i < CALENDAR_WIDTH; i++)
     {
-        rect.MoveToX(i * width);
+        CRect hdrRect(i * width + gap / 2, 0, (i + 1) * width - gap / 2, height - theApp.DPI(4));
+        Gdiplus::GraphicsPath hdrPath;
+        addRounded(hdrPath, static_cast<float>(hdrRect.left), static_cast<float>(hdrRect.top),
+            static_cast<float>(hdrRect.Width() - 1), static_cast<float>(hdrRect.Height() - 1), dayRadius);
+        COLORREF bg = IsWeekend(i) ? weekendHdrBg : weekdayHdrBg;
+        Gdiplus::SolidBrush br(toGdip(bg));
+        g.FillPath(&br, &hdrPath);
+        Gdiplus::Pen pen(toGdip(pal.border_subtle), 1.0f);
+        g.DrawPath(&pen, &hdrPath);
 
-        if (IsWeekend(i))
-            draw.SetBackColor(RGB(217, 86, 86));
-        else if (i % 2 == 0)
-            draw.SetBackColor(RGB(1, 84, 151));
-        else
-            draw.SetBackColor(RGB(1, 107, 191));
         CString str = GetWeekdayString(i);
-        draw.DrawWindowText(rect, str, RGB(255, 255, 255), IDrawCommon::Alignment::CENTER, true);
+        pMemDC->SetBkMode(TRANSPARENT);
+        pMemDC->SetTextColor(IsWeekend(i) ? weekendTint : pal.text_primary);
+        CFont* pOldFont = pMemDC->SelectObject(GetFont());
+        pMemDC->DrawTextW(str, &hdrRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if (pOldFont) pMemDC->SelectObject(pOldFont);
     }
 
-    //绘制日历
+    // Calendar day tiles
     for (int i{}; i < CALENDAR_HEIGHT; i++)
     {
         for (int j{}; j < CALENDAR_WIDTH; j++)
         {
-            //设置日历中每一天的矩形的位置
-            rect.MoveToXY(j * width, height + theApp.DPI(2) + i * height);
-            //保存矩形的位置
-            m_calendar[i][j].rect = rect;
-            //绘制日期的数据
-            //绘制格子的背景颜色
-            if (IsWeekend(j))       //是周末时
-            {
-                if ((i + j) % 2 == 0)
-                    draw.SetBackColor(RGB(250, 234, 234));
-                else
-                    draw.SetBackColor(RGB(252, 242, 242));
-            }
-            else
-            {
-                if ((i + j) % 2 == 0)
-                    draw.SetBackColor(RGB(226, 241, 254));
-                else
-                    draw.SetBackColor(RGB(236, 246, 254));
-            }
-            draw.FillRectWithBackColor(rect);
-            //绘制格子上的日期的数字
-            CRect day_rect{ rect };
-            day_rect.bottom -= (rect.Height() / 2);
-            COLORREF text_color;
-            if (IsWeekend(j))
-                text_color = RGB(131, 29, 28);
-            else
-                text_color = RGB(0, 57, 107);
-            if (m_calendar[i][j].day != 0)
-                draw.DrawWindowText(day_rect, CCommon::IntToString(m_calendar[i][j].day), text_color, IDrawCommon::Alignment::CENTER, true);
-            //在今天的日期上画一个矩形框
-            COLORREF frame_color;
-            if (IsWeekend(j))
-                frame_color = RGB(218, 91, 91);
-            else
-                frame_color = RGB(1, 133, 238);
-            if (m_year == m_history_traffics[0].year && m_month == m_history_traffics[0].month && m_calendar[i][j].day == m_history_traffics[0].day)
-                draw.DrawRectOutLine(rect, frame_color, theApp.DPI(2));
+            CRect cellRect(j * width + gap / 2, height + i * height + gap / 2,
+                (j + 1) * width - gap / 2, height + (i + 1) * height - gap / 2);
+            m_calendar[i][j].rect = cellRect;
 
-            //绘制指示流量大小的矩形
-            COLORREF color;
-            if (m_calendar[i][j].traffic() < 1024 * 1024)       //流量小于1GB时绘制蓝色
-                color = TRAFFIC_COLOR_BLUE;
-            else if (m_calendar[i][j].traffic() < 10 * 1024 * 1024) //流量小于10GB时绘制绿色
-                color = TRAFFIC_COLOR_GREEN;
-            else if (m_calendar[i][j].traffic() < 100 * 1024 * 1024)    //流量小于100GB时绘制黄色
-                color = TRAFFIC_COLOR_YELLOE;
-            else if (m_calendar[i][j].traffic() < 1024 * 1024 * 1024)   //流量小于1TB时绘制红色
-                color = TRAFFIC_COLOR_RED;
-            else        //流量超过1TB时显示深红色
-                color = TRAFFIC_COLOR_DARK_RED;
+            const bool hasDay = (m_calendar[i][j].day != 0);
+            const bool isToday = hasDay && !m_history_traffics.empty() && (m_year == m_history_traffics[0].year && m_month == m_history_traffics[0].month && m_calendar[i][j].day == m_history_traffics[0].day);
+            COLORREF tileBg = !hasDay
+                ? pal.bg_window
+                : (IsWeekend(j) ? (pal.is_dark ? RGB(48, 38, 40) : RGB(254, 245, 245)) : pal.bg_card);
+
+            if (hasDay)
+            {
+                Gdiplus::GraphicsPath tilePath;
+                addRounded(tilePath, static_cast<float>(cellRect.left), static_cast<float>(cellRect.top),
+                    static_cast<float>(cellRect.Width() - 1), static_cast<float>(cellRect.Height() - 1), dayRadius);
+                Gdiplus::SolidBrush tileBr(toGdip(tileBg));
+                g.FillPath(&tileBr, &tilePath);
+                Gdiplus::Pen borderPen(toGdip(isToday ? pal.accent : pal.border_subtle), isToday ? 1.8f : 1.0f);
+                g.DrawPath(&borderPen, &tilePath);
+
+                CRect day_rect = cellRect;
+                day_rect.top += theApp.DPI(2);
+                day_rect.bottom = cellRect.top + cellRect.Height() / 2 + theApp.DPI(1);
+                pMemDC->SetBkMode(TRANSPARENT);
+                pMemDC->SetTextColor(isToday ? pal.accent : (IsWeekend(j) ? weekendTint : pal.text_primary));
+                CFont* pOldFont = pMemDC->SelectObject(GetFont());
+                pMemDC->DrawTextW(CCommon::IntToString(m_calendar[i][j].day), &day_rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                if (pOldFont) pMemDC->SelectObject(pOldFont);
+            }
+
             if (m_calendar[i][j].traffic() > 0)
             {
-                CRect traffic_rect;
-                traffic_rect.left = rect.left + theApp.DPI(14);
-                traffic_rect.right = traffic_rect.left + theApp.DPI(12);
-                traffic_rect.top = rect.top + theApp.DPI(16);
-                traffic_rect.bottom = traffic_rect.top + theApp.DPI(12);
-                draw.FillRect(traffic_rect, color);
+                COLORREF color;
+                if (m_calendar[i][j].traffic() < 1024 * 1024)
+                    color = TRAFFIC_COLOR_BLUE;
+                else if (m_calendar[i][j].traffic() < 10 * 1024 * 1024)
+                    color = TRAFFIC_COLOR_GREEN;
+                else if (m_calendar[i][j].traffic() < 100 * 1024 * 1024)
+                    color = TRAFFIC_COLOR_YELLOE;
+                else if (m_calendar[i][j].traffic() < 1024 * 1024 * 1024)
+                    color = TRAFFIC_COLOR_RED;
+                else
+                    color = TRAFFIC_COLOR_DARK_RED;
+
+                int barW = theApp.DPI(18);
+                int barH = theApp.DPI(6);
+                int bx = cellRect.left + (cellRect.Width() - barW) / 2;
+                int by = cellRect.bottom - barH - theApp.DPI(5);
+                Gdiplus::GraphicsPath pillPath;
+                addRounded(pillPath, static_cast<float>(bx), static_cast<float>(by),
+                    static_cast<float>(barW), static_cast<float>(barH), static_cast<float>(barH) * 0.5f);
+                Gdiplus::SolidBrush pillBr(toGdip(color));
+                g.FillPath(&pillBr, &pillPath);
             }
         }
     }
 
-    const COLORREF text_color{ RGB(0, 57, 107) };
-    //画当前月总流量
+    // Monthly total summary card
     CString info;
     info.Format(_T("%s %s (%s: %s, %s: %s)"), CCommon::LoadText(IDS_CURRENT_MONTH_TOTAL_TRAFFIC),
         CCommon::KBytesToString(m_month_total_upload + m_month_total_download),
         CCommon::LoadText(IDS_UPLOAD), CCommon::KBytesToString(m_month_total_upload),
-        CCommon::LoadText(IDS_DOWNLOAD), CCommon::KBytesToString(m_month_total_download)
-    );
-    CRect info_rect;
-    info_rect.left = 0;
-    info_rect.top = height * (CALENDAR_HEIGHT + 1) + theApp.DPI(5);
-    info_rect.right = info_rect.left + m_draw_rect.Width();
-    info_rect.bottom = info_rect.top + theApp.DPI(36);
-    draw.SetBackColor(RGB(255, 255, 255));
-    draw.DrawWindowText(info_rect, info, text_color, IDrawCommon::Alignment::LEFT, true, true);
+        CCommon::LoadText(IDS_DOWNLOAD), CCommon::KBytesToString(m_month_total_download));
+    CFont* pOldFont = pMemDC->SelectObject(GetFont());
+    const int infoPadX = theApp.DPI(10);
+    const int infoPadY = theApp.DPI(8);
+    CRect measureRc(0, 0, (CALENDAR_WIDTH * width - gap) - infoPadX * 2, 0);
+    pMemDC->DrawTextW(info, &measureRc, DT_LEFT | DT_WORDBREAK | DT_CALCRECT);
+    const int infoTop = height * (CALENDAR_HEIGHT + 1) + theApp.DPI(8);
+    int infoH = (std::max)(static_cast<int>(theApp.DPI(36)), static_cast<int>(measureRc.Height() + infoPadY * 2));
+    const int maxBottom = m_draw_rect.Height() - theApp.DPI(4);
+    if (infoTop + infoH > maxBottom && maxBottom > infoTop + theApp.DPI(24))
+        infoH = maxBottom - infoTop;
+    CRect info_rect(gap / 2, infoTop, CALENDAR_WIDTH * width - gap / 2, infoTop + infoH);
+    {
+        Gdiplus::GraphicsPath infoPath;
+        addRounded(infoPath, static_cast<float>(info_rect.left), static_cast<float>(info_rect.top),
+            static_cast<float>(info_rect.Width() - 1), static_cast<float>(info_rect.Height() - 1), static_cast<float>(theApp.DPI(6)));
+        Gdiplus::SolidBrush infoBr(toGdip(pal.bg_card));
+        g.FillPath(&infoBr, &infoPath);
+        Gdiplus::Pen infoPen(toGdip(pal.border_subtle), 1.0f);
+        g.DrawPath(&infoPen, &infoPath);
+    }
+    CRect infoTextRc = info_rect;
+    infoTextRc.DeflateRect(infoPadX, infoPadY);
+    if (measureRc.Height() < infoTextRc.Height())
+        infoTextRc.top += (infoTextRc.Height() - measureRc.Height()) / 2;
+    pMemDC->SetBkMode(TRANSPARENT);
+    pMemDC->SetTextColor(pal.text_primary);
+    pMemDC->DrawTextW(info, &infoTextRc, DT_LEFT | DT_WORDBREAK);
 
-    //画图例
-    CRect rc_legend{ info_rect };
-    rc_legend.MoveToXY(CALENDAR_WIDTH * width + theApp.DPI(32), theApp.DPI(16));
-    rc_legend.right = m_draw_rect.Width();
-    rc_legend.bottom = rc_legend.top + theApp.DPI(16);
-
-    draw.DrawWindowText(rc_legend, CCommon::LoadText(IDS_LEGEND, _T(":")), text_color, IDrawCommon::Alignment::LEFT, true, true);
+    // Legend card
+    CRect rc_legend(CALENDAR_WIDTH * width + theApp.DPI(20), theApp.DPI(8), m_draw_rect.Width(), theApp.DPI(26));
+    pMemDC->SetTextColor(pal.text_primary);
+    pMemDC->DrawTextW(CCommon::LoadText(IDS_LEGEND, _T(":")), &rc_legend, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     rc_legend.MoveToY(rc_legend.bottom + theApp.DPI(6));
-    CRect rc_legend_box{ rc_legend };
     const int box_side{ theApp.DPI(12) };
-    const int line_gap{ theApp.DPI(6) };
-    rc_legend_box.top = rc_legend.top + (rc_legend.Height() - box_side) / 2;
+    const int line_gap{ theApp.DPI(8) };
+    CRect rc_legend_box(rc_legend.left, rc_legend.top + (rc_legend.Height() - box_side) / 2, rc_legend.left + box_side, 0);
     rc_legend_box.bottom = rc_legend_box.top + box_side;
-    rc_legend_box.right = rc_legend_box.left + box_side;
-    rc_legend.left = rc_legend_box.right + theApp.DPI(4);
-    //蓝色图例
-    draw.FillRect(rc_legend_box, TRAFFIC_COLOR_BLUE);
-    draw.DrawWindowText(rc_legend, _T("0~1GB"), text_color);
-    //绿色图例
-    rc_legend.MoveToY(rc_legend.bottom + line_gap);
-    rc_legend_box.MoveToY(rc_legend.top + (rc_legend.Height() - box_side) / 2);
-    draw.FillRect(rc_legend_box, TRAFFIC_COLOR_GREEN);
-    draw.DrawWindowText(rc_legend, _T("1GB~10GB"), text_color);
-    //黄色图例
-    rc_legend.MoveToY(rc_legend.bottom + line_gap);
-    rc_legend_box.MoveToY(rc_legend.top + (rc_legend.Height() - box_side) / 2);
-    draw.FillRect(rc_legend_box, TRAFFIC_COLOR_YELLOE);
-    draw.DrawWindowText(rc_legend, _T("10GB~100GB"), text_color);
-    //红色图例
-    rc_legend.MoveToY(rc_legend.bottom + line_gap);
-    rc_legend_box.MoveToY(rc_legend.top + (rc_legend.Height() - box_side) / 2);
-    draw.FillRect(rc_legend_box, TRAFFIC_COLOR_RED);
-    draw.DrawWindowText(rc_legend, _T("100GB~1TB"), text_color);
-    //深红色图例
-    rc_legend.MoveToY(rc_legend.bottom + line_gap);
-    rc_legend_box.MoveToY(rc_legend.top + (rc_legend.Height() - box_side) / 2);
-    draw.FillRect(rc_legend_box, TRAFFIC_COLOR_DARK_RED);
-    draw.DrawWindowText(rc_legend, _T("1TB~"), text_color);
+    rc_legend.left = rc_legend_box.right + theApp.DPI(6);
+
+    auto drawLegendRow = [&](COLORREF cr, LPCTSTR label) {
+        Gdiplus::GraphicsPath lp;
+        addRounded(lp, static_cast<float>(rc_legend_box.left), static_cast<float>(rc_legend_box.top),
+            static_cast<float>(box_side), static_cast<float>(box_side), static_cast<float>(theApp.DPI(3)));
+        Gdiplus::SolidBrush lbr(toGdip(cr));
+        g.FillPath(&lbr, &lp);
+        pMemDC->DrawTextW(label, &rc_legend, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        rc_legend.MoveToY(rc_legend.bottom + line_gap);
+        rc_legend_box.MoveToY(rc_legend.top + (rc_legend.Height() - box_side) / 2);
+    };
+    drawLegendRow(TRAFFIC_COLOR_BLUE, _T("0~1GB"));
+    drawLegendRow(TRAFFIC_COLOR_GREEN, _T("1GB~10GB"));
+    drawLegendRow(TRAFFIC_COLOR_YELLOE, _T("10GB~100GB"));
+    drawLegendRow(TRAFFIC_COLOR_RED, _T("100GB~1TB"));
+    drawLegendRow(TRAFFIC_COLOR_DARK_RED, _T("1TB~"));
+
+    if (pOldFont) pMemDC->SelectObject(pOldFont);
 }
 
 

@@ -1,9 +1,10 @@
-﻿// CSkinPreviewView.cpp: 实现文件
+// CSkinPreviewView.cpp: 实现文件
 //
 
 #include "stdafx.h"
 #include "TrafficMonitor.h"
 #include "CSkinPreviewView.h"
+#include "ModernUIHelper.h"
 
 
 // CSkinPreviewView
@@ -67,7 +68,10 @@ void CSkinPreviewView::OnDraw(CDC* pDC)
                     (col + 1) * grid_size, (row + 1) * grid_size);
 
                 // 判断当前网格颜色（交替填充）
-                COLORREF color = ((row + col) % 2 == 0) ? RGB(204, 204, 204) : RGB(254, 254, 254);
+                const auto& pal = ModernUI::GetPalette();
+                COLORREF c1 = pal.is_dark ? RGB(52, 52, 52) : RGB(214, 214, 214);
+                COLORREF c2 = pal.is_dark ? RGB(66, 66, 66) : RGB(250, 250, 250);
+                COLORREF color = ((row + col) % 2 == 0) ? c1 : c2;
 
                 // 填充矩形
                 drawer.FillRect(rect, color);
@@ -77,7 +81,7 @@ void CSkinPreviewView::OnDraw(CDC* pDC)
     //绘制纯色背景
     else
     {
-        drawer.FillRect(view_rect, GetSysColor(COLOR_WINDOW));
+        drawer.FillRect(view_rect, ModernUI::GetPalette().bg_card);
     }
 
     //绘制预览图

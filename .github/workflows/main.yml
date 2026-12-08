@@ -34,6 +34,7 @@ jobs:
       with:
         name: x64_${{ steps.current-time.outputs.formattedTime }}_pdb
         path: Bin/x64/Release/*.pdb
+        if-no-files-found: ignore
 
   x86_build:
     runs-on: windows-latest
@@ -67,6 +68,7 @@ jobs:
       with:
         name: x86_${{ steps.current-time.outputs.formattedTime }}_pdb
         path: Bin/Release/*.pdb
+        if-no-files-found: ignore
 
   arm64ec_build:
     runs-on: windows-latest
@@ -103,6 +105,7 @@ jobs:
       with:
         name: arm64EC_${{ steps.current-time.outputs.formattedTime }}_pdb
         path: Bin/ARM64EC/Release/*.pdb
+        if-no-files-found: ignore
   # winXP_build:
     # runs-on: windows-latest
 

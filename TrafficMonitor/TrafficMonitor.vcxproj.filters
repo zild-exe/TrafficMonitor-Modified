@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="资源文件">
@@ -117,9 +117,6 @@
     </Filter>
     <Filter Include="源文件和头文件\公共的类\TaskbarDefaultStyle">
       <UniqueIdentifier>{d2389f34-94a7-409a-97d0-47890e629c20}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="源文件和头文件\对话框类\选项设置对话框\AutoAdaptSettingsDlg">
-      <UniqueIdentifier>{2393c651-03a5-467c-a927-a3e99fdc48c4}</UniqueIdentifier>
     </Filter>
     <Filter Include="源文件和头文件\公共的类\HistoryTrafficFile">
       <UniqueIdentifier>{5bf9c8c3-2115-4e6d-897c-432303615271}</UniqueIdentifier>
@@ -388,9 +385,6 @@
     <ClInclude Include="TaskbarDefaultStyle.h">
       <Filter>源文件和头文件\公共的类\TaskbarDefaultStyle</Filter>
     </ClInclude>
-    <ClInclude Include="CAutoAdaptSettingsDlg.h">
-      <Filter>源文件和头文件\对话框类\选项设置对话框\AutoAdaptSettingsDlg</Filter>
-    </ClInclude>
     <ClInclude Include="HistoryTrafficFile.h">
       <Filter>源文件和头文件\公共的类\HistoryTrafficFile</Filter>
     </ClInclude>
@@ -553,6 +547,9 @@
     <ClInclude Include="PdhHardwareQuery\CpuFreq.h">
       <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
     </ClInclude>
+    <ClInclude Include="PdhHardwareQuery\CpuTemperature.h">
+      <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
+    </ClInclude>
     <ClInclude Include="PdhHardwareQuery\GpuUsage.h">
       <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
     </ClInclude>
@@ -683,9 +680,6 @@
     </ClCompile>
     <ClCompile Include="TaskbarDefaultStyle.cpp">
       <Filter>源文件和头文件\公共的类\TaskbarDefaultStyle</Filter>
-    </ClCompile>
-    <ClCompile Include="CAutoAdaptSettingsDlg.cpp">
-      <Filter>源文件和头文件\对话框类\选项设置对话框\AutoAdaptSettingsDlg</Filter>
     </ClCompile>
     <ClCompile Include="HistoryTrafficFile.cpp">
       <Filter>源文件和头文件\公共的类\HistoryTrafficFile</Filter>
@@ -831,6 +825,9 @@
     <ClCompile Include="PdhHardwareQuery\CpuFreq.cpp">
       <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
     </ClCompile>
+    <ClCompile Include="PdhHardwareQuery\CpuTemperature.cpp">
+      <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
+    </ClCompile>
     <ClCompile Include="PdhHardwareQuery\GpuUsage.cpp">
       <Filter>源文件和头文件\公共的类\PdhHardwareQuery</Filter>
     </ClCompile>
@@ -941,13 +938,7 @@
     <Image Include="res\TrafficMonitor.ico">
       <Filter>资源文件\icons</Filter>
     </Image>
-    <Image Include="res\about_background.bmp">
-      <Filter>资源文件\bitmaps</Filter>
-    </Image>
     <Image Include="res\about_background_hd.bmp">
-      <Filter>资源文件\bitmaps</Filter>
-    </Image>
-    <Image Include="res\bitmap3.bmp">
       <Filter>资源文件\bitmaps</Filter>
     </Image>
     <Image Include="res\notify_preview.bmp">

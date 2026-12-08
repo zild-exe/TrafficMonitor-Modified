@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "ColorStatic.h"
 #include "afxwin.h"
 #include "ColorSettingListCtrl.h"
@@ -25,6 +25,7 @@ protected:
     CColorSettingListCtrl m_list_ctrl;
 
     virtual CString GetDialogName() const override;
+    void AdjustColumnWidths();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV 支持
@@ -32,5 +33,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 public:
 	virtual BOOL OnInitDialog();
+    afx_msg void OnNMClickList1(NMHDR *pNMHDR, LRESULT *pResult);
     afx_msg void OnNMDblclkList1(NMHDR *pNMHDR, LRESULT *pResult);
+    afx_msg void OnSize(UINT nType, int cx, int cy);
 };

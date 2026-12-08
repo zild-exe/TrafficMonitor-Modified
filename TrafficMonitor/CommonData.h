@@ -1,4 +1,4 @@
-﻿//此文件包含全局结构体、枚举类型的定义
+//此文件包含全局结构体、枚举类型的定义
 #pragma once
 #include "stdafx.h"
 #include "TaskbarItemOrderHelper.h"
@@ -282,7 +282,7 @@ struct TaskBarSettingData : public PublicSettingData
     int dft_status_bar_color = 0x005A5A5A;          //默认CPU/内存 状态条颜色
     int dft_text_colors = 0x00ffffffU;              //默认文字颜色
 
-    bool auto_adapt_light_theme{ true };            //是否自动适应浅色主题
+    bool auto_adapt_light_theme{ false };           //是否自动适应浅色主题
     int dark_default_style{ 0 };                    //深色主题时使用的预设方案
     int light_default_style{ -1 };                  //浅色主题时使用的预设方案
     bool auto_set_background_color{ false };        //根据任务栏颜色自动设置背景色
@@ -338,6 +338,7 @@ struct GeneralSettingData
     int update_source{};                    //更新源。0: GitHub; 1: Gitee
     bool auto_run{ false };
     bool show_notify_icon{ true };    //显示通知区域图标
+    bool ui_dark_mode{ false };        //界面深色/浅色主题（默认浅色）
 //通知消息
     bool traffic_tip_enable{ false };       //是否启用流量超出时提示
     int traffic_tip_value;                  //要提示的流量临界值

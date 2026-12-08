@@ -1,5 +1,8 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "HistoryTrafficListCtrl.h"
+#include "ModernUIHelper.h"
+#include "TrafficMonitor.h"
+#include <gdiplus.h>
 
 IMPLEMENT_DYNAMIC(CHistoryTrafficListCtrl, CListCtrl)
 
@@ -54,10 +57,14 @@ void CHistoryTrafficListCtrl::OnNMCustomdraw(NMHDR *pNMHDR, LRESULT *pResult)
                 //使用双缓冲绘图
                 {
                     CDrawDoubleBuffer draw_double_buffer(pDC, item_rect);
+                    const auto& pal = ModernUI::GetPalette();
+                    int dpi = ModernUI::GetWindowDpi(m_hWnd);
+                    bool selected = (GetItemState(static_cast<int>(nmcd.dwItemSpec), LVIS_SELECTED) & LVIS_SELECTED) != 0;
+
                     //填充背景
                     draw_rect = item_rect;
                     draw_rect.MoveToXY(0, 0);
-                    draw_double_buffer.GetMemDC()->FillSolidRect(draw_rect, GetSysColor(COLOR_WINDOW));
+                    draw_double_buffer.GetMemDC()->FillSolidRect(draw_rect, selected ? pal.list_selected_bg : pal.bg_card);
                     if (draw_rect.Height() > 2 * m_margin)
                     {
                         draw_rect.top += m_margin;
@@ -73,8 +80,38 @@ void CHistoryTrafficListCtrl::OnNMCustomdraw(NMHDR *pNMHDR, LRESULT *pResult)
                     {
                         width = static_cast<int>(range*draw_rect.Width() / 1000);
                     }
-                    draw_rect.right = draw_rect.left + width;
-                    draw_double_buffer.GetMemDC()->FillSolidRect(draw_rect, m_item_rage_data[nmcd.dwItemSpec].color);
+                    Gdiplus::Graphics g(draw_double_buffer.GetMemDC()->GetSafeHdc());
+                    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
+                    auto drawRoundedBar = [&](const CRect& rc, COLORREF cr) {
+                        if (rc.Width() <= 0 || rc.Height() <= 0) return;
+                        float r = (std::min)(static_cast<float>(ModernUI::ScaleDPI(4, dpi)), 0.5f * (std::min)(static_cast<float>(rc.Width()), static_cast<float>(rc.Height())));
+                        float w = static_cast<float>(rc.Width());
+                        float h = static_cast<float>(rc.Height());
+                        float d = r * 2.0f;
+                        Gdiplus::GraphicsPath path;
+                        if (d > 1.0f)
+                        {
+                            path.AddArc(static_cast<float>(rc.left), static_cast<float>(rc.top), d, d, 180.0f, 90.0f);
+                            path.AddArc(static_cast<float>(rc.left) + w - d, static_cast<float>(rc.top), d, d, 270.0f, 90.0f);
+                            path.AddArc(static_cast<float>(rc.left) + w - d, static_cast<float>(rc.top) + h - d, d, d, 0.0f, 90.0f);
+                            path.AddArc(static_cast<float>(rc.left), static_cast<float>(rc.top) + h - d, d, d, 90.0f, 90.0f);
+                            path.CloseFigure();
+                        }
+                        else
+                        {
+                            path.AddRectangle(Gdiplus::RectF(static_cast<float>(rc.left), static_cast<float>(rc.top), w, h));
+                        }
+                        Gdiplus::SolidBrush br(Gdiplus::Color(255, GetRValue(cr), GetGValue(cr), GetBValue(cr)));
+                        g.FillPath(&br, &path);
+                    };
+                    CRect track_rect = draw_rect;
+                    track_rect.DeflateRect(ModernUI::ScaleDPI(2, dpi), 0);
+                    drawRoundedBar(track_rect, pal.bg_control_hover);
+                    CRect fill_rect = track_rect;
+                    fill_rect.right = (std::min)(track_rect.right, track_rect.left + width);
+                    if (fill_rect.Width() > 0)
+                        drawRoundedBar(fill_rect, m_item_rage_data[nmcd.dwItemSpec].color);
                 }
 
 				//当前列绘制完成后将绘图区域设置为左边的区域，防止当前列的区域被覆盖

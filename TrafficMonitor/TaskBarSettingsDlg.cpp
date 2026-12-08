@@ -1,4 +1,4 @@
-﻿// TaskBarSettingsDlg.cpp : 实现文件
+// TaskBarSettingsDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -6,7 +6,6 @@
 #include "TaskBarSettingsDlg.h"
 #include "afxdialogex.h"
 #include "CMFCColorDialogEx.h"
-#include "CAutoAdaptSettingsDlg.h"
 #include "DisplayTextSettingDlg.h"
 #include "SetItemOrderDlg.h"
 #include "WindowsSettingHelper.h"
@@ -104,7 +103,6 @@ void CTaskBarSettingsDlg::EnableControl()
     ShowDlgCtrl(IDC_EXE_PATH_STATIC, exe_path_enable);
     ShowDlgCtrl(IDC_EXE_PATH_EDIT, exe_path_enable);
     ShowDlgCtrl(IDC_BROWSE_BUTTON, exe_path_enable);
-    EnableDlgCtrl(IDC_AUTO_ADAPT_SETTINGS_BUTTON, m_data.auto_adapt_light_theme);
     EnableDlgCtrl(IDC_SHOW_DASHED_BOX, m_data.show_status_bar || m_data.show_netspeed_figure);
     m_status_bar_color_static.EnableWindow(m_data.show_status_bar || m_data.show_netspeed_figure);
     EnableDlgCtrl(IDC_CM_GRAPH_BAR_RADIO, m_data.show_status_bar || m_data.show_netspeed_figure);
@@ -149,10 +147,6 @@ bool CTaskBarSettingsDlg::InitializeControls()
         { CtrlTextInfo::L2, IDC_BACK_COLOR_STATIC },
         { CtrlTextInfo::L1, IDC_TEXT_COLOR_STATIC2 },
         { CtrlTextInfo::C0, IDC_BACKGROUND_TRANSPARENT_CHECK, CtrlTextInfo::W16 }
-    });
-    RepositionTextBasedControls({
-        { CtrlTextInfo::C0, IDC_AUTO_ADAPT_LIGHT_THEME_CHECK, CtrlTextInfo::W16 },
-        { CtrlTextInfo::R1, IDC_AUTO_ADAPT_SETTINGS_BUTTON, CtrlTextInfo::W16 }
     });
     RepositionTextBasedControls({
         { CtrlTextInfo::L4, IDC_NET_SPEED_WIDTH_STATIC },
@@ -217,7 +211,6 @@ void CTaskBarSettingsDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_DIGIT_NUMBER_COMBO, m_digit_number_combo);
     //DDX_Control(pDX, IDC_TRANSPARENT_COLOR_STATIC, m_trans_color_static);
     DDX_Control(pDX, IDC_BACKGROUND_TRANSPARENT_CHECK, m_background_transparent_chk);
-    DDX_Control(pDX, IDC_AUTO_ADAPT_LIGHT_THEME_CHECK, m_atuo_adapt_light_theme_chk);
     DDX_Control(pDX, IDC_AUTO_SET_BACK_COLOR_CHECK, m_auto_set_back_color_chk);
     DDX_Control(pDX, IDC_MEMORY_DISPLAY_COMBO, m_memory_display_combo);
     DDX_Control(pDX, IDC_ITEM_SPACE_EDIT, m_item_space_edit);
@@ -251,8 +244,6 @@ BEGIN_MESSAGE_MAP(CTaskBarSettingsDlg, CTabDlg)
     ON_BN_CLICKED(IDC_CM_GRAPH_BAR_RADIO, &CTaskBarSettingsDlg::OnBnClickedCMGraphBarRadio)
     ON_BN_CLICKED(IDC_CM_GRAPH_PLOT_RADIO, &CTaskBarSettingsDlg::OnBnClickedCMGraphPLOTRadio)
     ON_BN_CLICKED(IDC_BACKGROUND_TRANSPARENT_CHECK, &CTaskBarSettingsDlg::OnBnClickedBackgroundTransparentCheck)
-    ON_BN_CLICKED(IDC_AUTO_ADAPT_SETTINGS_BUTTON, &CTaskBarSettingsDlg::OnBnClickedAutoAdaptSettingsButton)
-    ON_BN_CLICKED(IDC_AUTO_ADAPT_LIGHT_THEME_CHECK, &CTaskBarSettingsDlg::OnBnClickedAutoAdaptLightThemeCheck)
     ON_BN_CLICKED(IDC_AUTO_SET_BACK_COLOR_CHECK, &CTaskBarSettingsDlg::OnBnClickedAutoSetBackColorCheck)
     ON_BN_CLICKED(IDC_DISPLAY_TEXT_SETTING_BUTTON, &CTaskBarSettingsDlg::OnBnClickedDisplayTextSettingButton)
     ON_CBN_SELCHANGE(IDC_MEMORY_DISPLAY_COMBO, &CTaskBarSettingsDlg::OnCbnSelchangeMemoryDisplayCombo)
@@ -326,7 +317,6 @@ BOOL CTaskBarSettingsDlg::OnInitDialog()
     m_toolTip.Create(this);
     m_toolTip.SetMaxTipWidth(theApp.DPI(300));
     m_toolTip.AddTool(GetDlgItem(IDC_SPEED_SHORT_MODE_CHECK), CCommon::LoadText(IDS_SPEED_SHORT_MODE_TIP));
-    m_toolTip.AddTool(&m_atuo_adapt_light_theme_chk, CCommon::LoadText(IDS_AUTO_ADAPT_TIP_INFO));
     m_toolTip.AddTool(GetDlgItem(IDC_SHOW_STATUS_BAR_CHECK), CCommon::LoadText(IDS_SHOW_RESOURCE_USAGE_GRAPH_TIP));
     m_toolTip.AddTool(GetDlgItem(IDC_SHOW_NET_SPEED_FIGURE_CHECK), CCommon::LoadText(IDS_SHOW_NET_SPEED_GRAPH_TIP));
 
@@ -348,15 +338,10 @@ BOOL CTaskBarSettingsDlg::OnInitDialog()
     ((CButton*)GetDlgItem(IDC_HIDE_PERCENTAGE_CHECK))->SetCheck(m_data.hide_percent);
     ((CButton*)GetDlgItem(IDC_SPECIFY_EACH_ITEM_COLOR_CHECK))->SetCheck(m_data.specify_each_item_color);
     m_background_transparent_chk.SetCheck(m_data.IsTaskbarTransparent());
-    m_atuo_adapt_light_theme_chk.SetCheck(m_data.auto_adapt_light_theme);
     m_auto_set_back_color_chk.SetCheck(m_data.auto_set_background_color);
     m_auto_set_back_color_chk.EnableWindow(theApp.m_win_version.IsWindows8OrLater());
 
-    if (theApp.m_win_version.GetMajorVersion() < 10)
-    {
-        m_data.auto_adapt_light_theme = false;
-        m_atuo_adapt_light_theme_chk.EnableWindow(FALSE);
-    }
+    m_data.auto_adapt_light_theme = false;
 
     m_double_click_combo.AddString(CCommon::LoadText(IDS_OPEN_CONNECTION_DETIAL));
     m_double_click_combo.AddString(CCommon::LoadText(IDS_OPEN_HISTORICAL_TRAFFIC));
@@ -575,12 +560,7 @@ void CTaskBarSettingsDlg::OnOK()
 
 void CTaskBarSettingsDlg::SaveColorSettingToDefaultStyle()
 {
-    //如果开启了自动适应Windows10深色/浅色模式功能时，自动将当前配置保存到对应预设
-    if (theApp.m_taskbar_data.auto_save_taskbar_color_settings_to_preset && m_data.auto_adapt_light_theme && IsStyleModified())
-    {
-        int default_style_saved{ CWindowsSettingHelper::IsWindows10LightTheme() ? m_data.light_default_style : m_data.dark_default_style };
-        ModifyDefaultStyle(default_style_saved);
-    }
+    // Auto adapt feature removed; keep method empty for Apply button caller compatibility.
 }
 
 void CTaskBarSettingsDlg::OnBnClickedValueRightAlignCheck()
@@ -798,22 +778,6 @@ void CTaskBarSettingsDlg::OnBnClickedBackgroundTransparentCheck()
     bool checked = (m_background_transparent_chk.GetCheck() != 0);
     m_data.SetTaskabrTransparent(checked);
     m_style_modified = true;
-}
-
-
-void CTaskBarSettingsDlg::OnBnClickedAutoAdaptSettingsButton()
-{
-    // TODO: 在此添加控件通知处理程序代码
-    CAutoAdaptSettingsDlg dlg(m_data);
-    dlg.DoModal();
-}
-
-
-void CTaskBarSettingsDlg::OnBnClickedAutoAdaptLightThemeCheck()
-{
-    // TODO: 在此添加控件通知处理程序代码
-    m_data.auto_adapt_light_theme = (m_atuo_adapt_light_theme_chk.GetCheck() != 0);
-    EnableControl();
 }
 
 

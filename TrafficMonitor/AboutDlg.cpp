@@ -1,8 +1,9 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "TrafficMonitor.h"
 #include "AboutDlg.h"
 #include "MessageDlg.h"
 #include "DrawCommon.h"
+#include "ModernUIHelper.h"
 
 BEGIN_MESSAGE_MAP(CAboutDlg, CBaseDialog)
     //ON_STN_CLICKED(IDC_STATIC_DONATE, &CAboutDlg::OnStnClickedStaticDonate)
@@ -212,64 +213,43 @@ afx_msg LRESULT CAboutDlg::OnLinkClicked(WPARAM wParam, LPARAM lParam)
 
 void CAboutDlg::OnPaint()
 {
-    CPaintDC dc(this); // device context for painting
-                       // TODO: 在此处添加消息处理程序代码
-                       // 不为绘图消息调用 CBaseDialog::OnPaint()
+    CPaintDC dc(this);
     CDrawCommon draw;
     draw.Create(&dc, this);
     CRect rc_pic = CalculatePicRect();
-    draw.GetDC()->FillSolidRect(rc_pic, RGB(161, 200, 255));
+    const auto& pal = ModernUI::GetPalette();
+    COLORREF bannerBg = pal.is_dark ? ModernUI::BlendColor(pal.bg_card, pal.accent, 0.25) : RGB(161, 200, 255);
+    draw.GetDC()->FillSolidRect(rc_pic, bannerBg);
     draw.DrawBitmap(m_about_pic, rc_pic.TopLeft(), rc_pic.Size(), CDrawCommon::StretchMode::FIT);
 }
 
 
 BOOL CAboutDlg::OnEraseBkgnd(CDC* pDC)
 {
-    // TODO: 在此添加消息处理程序代码和/或调用默认值
+    const auto& pal = ModernUI::GetPalette();
     CRect draw_rect;
     GetClientRect(draw_rect);
-    pDC->FillSolidRect(draw_rect, GetSysColor(COLOR_WINDOW));
+    pDC->FillSolidRect(draw_rect, pal.bg_window);
 
-    //绘制白色背景
-    int white_height;       //白色区域的高度
-    CRect rc_copyright{};
-    ::GetWindowRect(GetDlgItem(IDOK)->GetSafeHwnd(), rc_copyright);
-    ScreenToClient(rc_copyright);
-    white_height = rc_copyright.top - theApp.DPI(6);
+    CRect rc_ok{};
+    if (CWnd* pOk = GetDlgItem(IDOK))
+    {
+        pOk->GetWindowRect(rc_ok);
+        ScreenToClient(rc_ok);
+        int sep_y = rc_ok.top - theApp.DPI(8);
 
-    //绘制“确定”按钮上方的分割线
-    CRect rc_line{ draw_rect };
-    rc_line.top = white_height;
-    rc_line.bottom = white_height + theApp.DPI(1);
-    pDC->FillSolidRect(rc_line, RGB(210, 210, 210));
+        CRect rc_line{ draw_rect.left, sep_y, draw_rect.right, sep_y + theApp.DPI(1) };
+        pDC->FillSolidRect(rc_line, pal.border_subtle);
 
-    //绘制灰色背景
-    CRect rc_gray{ rc_line };
-    rc_gray.top = rc_line.bottom;
-    rc_gray.bottom = draw_rect.bottom;
-    pDC->FillSolidRect(rc_gray, GetSysColor(COLOR_BTNFACE));
+        CRect rc_footer{ draw_rect.left, rc_line.bottom, draw_rect.right, draw_rect.bottom };
+        pDC->FillSolidRect(rc_footer, pal.bg_card_alt);
+    }
 
     return TRUE;
-    //return CBaseDialog::OnEraseBkgnd(pDC);
 }
 
 
 HBRUSH CAboutDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 {
-    HBRUSH hbr = CBaseDialog::OnCtlColor(pDC, pWnd, nCtlColor);
-
-    // TODO:  在此更改 DC 的任何特性
-    //去掉static控件的灰色灰色背景
-    UINT ctrl_id = pWnd->GetDlgCtrlID();
-    if (ctrl_id == IDC_STATIC_VERSION || ctrl_id == IDC_STATIC_COPYRIGHT || ctrl_id == IDC_STATIC)
-    {
-        static HBRUSH hBackBrush{};
-        if (hBackBrush == NULL)
-            hBackBrush = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
-        pDC->SetBkColor(GetSysColor(COLOR_WINDOW));
-        return hBackBrush;
-    }
-
-    // TODO:  如果默认的不是所需画笔，则返回另一个画笔
-    return hbr;
+    return CBaseDialog::OnCtlColor(pDC, pWnd, nCtlColor);
 }

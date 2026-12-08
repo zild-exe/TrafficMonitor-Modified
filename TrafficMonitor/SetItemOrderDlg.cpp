@@ -1,4 +1,4 @@
-﻿// SetItemOrderDlg.cpp: 实现文件
+// SetItemOrderDlg.cpp: 实现文件
 //
 
 #include "stdafx.h"
@@ -77,7 +77,7 @@ BOOL CSetItemOrderDlg::OnInitDialog()
     // TODO:  在此添加额外的初始化
     SetIcon(theApp.GetMenuIcon(IDI_ITEM), FALSE);		// 设置小图标
 
-    m_list_ctrl.SetItemHeight(0, DPI(20));
+    m_list_ctrl.SetItemHeight(0, DPI(26));
     EnableCtrl(-1);
     ShowItem();
 

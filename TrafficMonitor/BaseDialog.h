@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include <functional>
+#include "ModernUIHelper.h"
 
 // CBaseDialog 对话框
 //用于实现记住对话框大小
@@ -38,10 +39,17 @@ private:
     CSize m_min_size{};     //窗口的最小大小（以 96dpi 的大小保存）
     CSize m_window_size{ -1, -1 };
     CBrush m_brBkgr;
+    CBrush m_brCard;
+    CBrush m_brControl;
     CDC* m_pDC = nullptr;                               // InitializeControls期间有效，用于测量文本长度
     static std::map<CString, HWND> m_unique_hwnd;       //针对每一个基类的唯一的窗口句柄
     bool m_remember_dlg_size{ true };                   //是否记住窗口大小（当此标志为true且GetDialogName返回字符串不为空时会记住窗口大小）
     CFont m_dlg_font;
+    CFont m_section_font;
+    std::vector<ModernUI::GroupCardInfo> m_group_cards;
+    int m_hot_card_info_idx{ -1 };
+    bool m_tracking_mouse_leave{ false };
+    bool m_custom_bg_color{ false };
     int m_dpi;              //窗口自己的DPI
 
 protected:
@@ -84,16 +92,26 @@ protected:
 
     //遍历所有子控件
     void IterateControls(std::function<void(CWnd*)> func);
+    void RefreshCardLayout();
 
     virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV 支持
 
     DECLARE_MESSAGE_MAP()
 public:
+    void ApplyModernTheme(BOOL bRepaint = TRUE);
     virtual BOOL OnInitDialog();
     afx_msg void OnDestroy();
     afx_msg void OnGetMinMaxInfo(MINMAXINFO* lpMMI);
     afx_msg void OnSize(UINT nType, int cx, int cy);
+    afx_msg void OnShowWindow(BOOL bShow, UINT nStatus);
     virtual INT_PTR DoModal();
     afx_msg BOOL OnEraseBkgnd(CDC* pDC);
     afx_msg HBRUSH OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor);
+    afx_msg void OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruct);
+    afx_msg void OnMeasureItem(int nIDCtl, LPMEASUREITEMSTRUCT lpMeasureItemStruct);
+    afx_msg void OnSettingChange(UINT uFlags, LPCTSTR lpszSection);
+    afx_msg LRESULT OnDwmColorizationChanged(WPARAM wParam, LPARAM lParam);
+    afx_msg void OnMouseMove(UINT nFlags, CPoint point);
+    afx_msg LRESULT OnMouseLeave(WPARAM wParam, LPARAM lParam);
+    afx_msg void OnActivate(UINT nState, CWnd* pWndOther, BOOL bMinimized);
 };

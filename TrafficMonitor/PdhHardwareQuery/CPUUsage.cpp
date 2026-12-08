@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "CPUUsage.h"
 #include "Common.h"
 #include "TrafficMonitor.h"
@@ -8,8 +8,16 @@
 
 ///////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////
+static LPCTSTR GetCpuPdhCounterPath()
+{
+    // Windows 11 24H2+ (Build 26100+) Task Manager reports % Processor Time; older Win10/11 uses % Processor Utility
+    if (theApp.m_win_version.GetMajorVersion() < 10 || theApp.m_win_version.GetBuildNumber() >= 26100)
+        return _T("\\Processor Information(_Total)\\% Processor Time");
+    return _T("\\Processor Information(_Total)\\% Processor Utility");
+}
+
 CPdhCPUUsage::CPdhCPUUsage()
-    : CPdhQuery(theApp.m_win_version.GetMajorVersion() >= 10 ? _T("\\Processor Information(_Total)\\% Processor Utility") : _T("\\Processor Information(_Total)\\% Processor Time"))
+    : CPdhQuery(GetCpuPdhCounterPath())
 {
 }
 
@@ -18,8 +26,10 @@ bool CPdhCPUUsage::GetCPUUsage(int& cpu_usage)
     double value{};
     if (QueryValue(value))
     {
-        cpu_usage = static_cast<int>(value);
-        if (cpu_usage > 100)
+        cpu_usage = static_cast<int>(value + 0.5);
+        if (cpu_usage < 0)
+            cpu_usage = 0;
+        else if (cpu_usage > 100)
             cpu_usage = 100;
         return true;
     }
@@ -78,14 +88,18 @@ int CCPUUsage::GetCpuUsageByGetSystemTimes()
     __int64 kernel = CCommon::CompareFileTime2(m_prekernelTime, kernelTime);
     __int64 user = CCommon::CompareFileTime2(m_preuserTime, userTime);
 
-    if (kernel + user == 0)
+    if (kernel + user <= 0)
     {
         cpu_usage = 0;
     }
     else
     {
-        //（总的时间-空闲时间）/总的时间=占用cpu的时间就是使用率
-        cpu_usage = static_cast<int>(abs((kernel + user - idle) * 100 / (kernel + user)));
+        __int64 total = kernel + user;
+        __int64 busy = total - idle;
+        if (busy < 0) busy = 0;
+        cpu_usage = static_cast<int>((busy * 100 + total / 2) / total);
+        if (cpu_usage > 100)
+            cpu_usage = 100;
     }
     m_preidleTime = idleTime;
     m_prekernelTime = kernelTime;

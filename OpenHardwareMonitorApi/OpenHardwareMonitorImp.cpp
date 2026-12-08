@@ -1,4 +1,4 @@
-﻿// 这是主 DLL 文件。
+// 这是主 DLL 文件。
 
 #include "stdafx.h"
 
@@ -129,17 +129,19 @@ namespace OpenHardwareMonitorApi
     bool COpenHardwareMonitor::GetCPUFreq(IHardware^ hardware, float& freq) {
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
-            if (hardware->Sensors[i]->SensorType == SensorType::Clock)
+            if (hardware->Sensors[i]->SensorType == SensorType::Clock && hardware->Sensors[i]->Value.HasValue)
             {
                 String^ name = hardware->Sensors[i]->Name;
                 if (name != L"Bus Speed")
-                    m_all_cpu_clock[ClrStringToStdWstring(name)] = Convert::ToDouble(hardware->Sensors[i]->Value);
+                    m_all_cpu_clock[ClrStringToStdWstring(name)] = static_cast<double>(hardware->Sensors[i]->Value.Value);
             }
         }
+        if (m_all_cpu_clock.empty())
+            return false;
         float sum{};
         for (auto i : m_all_cpu_clock)
             sum += i.second;
-        freq = sum / m_all_cpu_clock.size() / 1000.0;
+        freq = sum / m_all_cpu_clock.size() / 1000.0f;
         return true;
     }
 
@@ -147,12 +149,12 @@ namespace OpenHardwareMonitorApi
     {
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
-            if (hardware->Sensors[i]->SensorType == SensorType::Load)
+            if (hardware->Sensors[i]->SensorType == SensorType::Load && hardware->Sensors[i]->Value.HasValue)
             {
                 String^ name = hardware->Sensors[i]->Name;
                 if (name != L"CPU Total")
                 {
-                    cpu_usage = Convert::ToDouble(hardware->Sensors[i]->Value);
+                    cpu_usage = static_cast<float>(hardware->Sensors[i]->Value.Value);
                     return true;
                 }
             }
@@ -180,15 +182,18 @@ namespace OpenHardwareMonitorApi
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
             //找到温度传感器
-            if (hardware->Sensors[i]->SensorType == SensorType::Temperature)
+            if (hardware->Sensors[i]->SensorType == SensorType::Temperature && hardware->Sensors[i]->Value.HasValue)
             {
-                float cur_temperture = Convert::ToDouble(hardware->Sensors[i]->Value);
-                all_temperature.push_back(cur_temperture);
-                if (hardware->Sensors[i]->Name == temperature_name) //如果找到了名称为temperature_name的温度传感器，则将温度保存到core_temperature里
-                    core_temperature = cur_temperture;
+                float cur_temperture = static_cast<float>(hardware->Sensors[i]->Value.Value);
+                if (cur_temperture > 0.0f)
+                {
+                    all_temperature.push_back(cur_temperture);
+                    if (hardware->Sensors[i]->Name == temperature_name) //如果找到了名称为temperature_name的温度传感器，则将温度保存到core_temperature里
+                        core_temperature = cur_temperture;
+                }
             }
         }
-        if (core_temperature >= 0)
+        if (core_temperature > 0)
         {
             temperature = core_temperature;
             return true;
@@ -215,15 +220,28 @@ namespace OpenHardwareMonitorApi
     {
         temperature = -1;
         m_all_cpu_temperature.clear();
+        float preferred_avg = -1.0f;
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
-            //找到温度传感器
-            if (hardware->Sensors[i]->SensorType == SensorType::Temperature)
+            //找到温度传感器（忽略空值以及 Distance to TjMax 差值传感器）
+            if (hardware->Sensors[i]->SensorType == SensorType::Temperature && hardware->Sensors[i]->Value.HasValue)
             {
                 String^ name = hardware->Sensors[i]->Name;
-                //保存每个CPU传感器的温度
-                m_all_cpu_temperature[ClrStringToStdWstring(name)] = Convert::ToDouble(hardware->Sensors[i]->Value);
+                if (name != nullptr && name->IndexOf(L"Distance", StringComparison::OrdinalIgnoreCase) >= 0)
+                    continue;
+                float val = static_cast<float>(hardware->Sensors[i]->Value.Value);
+                if (val > 0.0f)
+                {
+                    m_all_cpu_temperature[ClrStringToStdWstring(name)] = val;
+                    if (name == L"Core Average" || (preferred_avg <= 0.0f && name == L"CPU Package"))
+                        preferred_avg = val;
+                }
             }
+        }
+        if (preferred_avg > 0.0f)
+        {
+            temperature = preferred_avg;
+            return true;
         }
         //计算平均温度
         if (!m_all_cpu_temperature.empty())
@@ -239,12 +257,14 @@ namespace OpenHardwareMonitorApi
     bool COpenHardwareMonitor::GetGpuUsage(IHardware^ hardware, float& gpu_usage)
     {
         float usage_max = 0;
+        bool has_valid = false;
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
             //找到负载
-            if (hardware->Sensors[i]->SensorType == SensorType::Load)
+            if (hardware->Sensors[i]->SensorType == SensorType::Load && hardware->Sensors[i]->Value.HasValue)
             {
-                float cur_gpu_usage = Convert::ToDouble(hardware->Sensors[i]->Value);
+                has_valid = true;
+                float cur_gpu_usage = static_cast<float>(hardware->Sensors[i]->Value.Value);
                 if (hardware->Sensors[i]->Name == L"GPU Core")
                 {
                     gpu_usage = cur_gpu_usage;
@@ -256,6 +276,8 @@ namespace OpenHardwareMonitorApi
                     usage_max = cur_gpu_usage;
             }
         }
+        if (!has_valid)
+            return false;
         gpu_usage = usage_max;
         return true;
     }
@@ -265,11 +287,11 @@ namespace OpenHardwareMonitorApi
         for (int i = 0; i < hardware->Sensors->Length; i++)
         {
             //找到负载
-            if (hardware->Sensors[i]->SensorType == SensorType::Load)
+            if (hardware->Sensors[i]->SensorType == SensorType::Load && hardware->Sensors[i]->Value.HasValue)
             {
                 if (hardware->Sensors[i]->Name == L"Total Activity")
                 {
-                    hdd_usage = Convert::ToDouble(hardware->Sensors[i]->Value);
+                    hdd_usage = static_cast<float>(hardware->Sensors[i]->Value.Value);
                     return true;
                 }
             }

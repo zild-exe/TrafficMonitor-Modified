@@ -1,4 +1,4 @@
-﻿// TaskBarDlg.cpp : 实现文件
+// TaskBarDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -553,7 +553,10 @@ bool CTaskBarDlg::AdjustWindowPos(bool force_adjust)
         ::GetWindowRect(GetParentHwnd(), rc_parent);
         CRect rect{ m_rect };
         rect.MoveToXY(rect.left + rc_parent.left, rect.top + rc_parent.top);
-        this->MoveWindow(rect);
+        CRect rcCur;
+        GetWindowRect(&rcCur);
+        if (rcCur != rect)
+            this->MoveWindow(rect);
 
         if (::GetForegroundWindow() == m_hTaskbar)   //在窗口无法嵌入任务栏时，如果焦点设置在了任务栏上，则让窗口置顶
         {

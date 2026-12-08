@@ -1,4 +1,4 @@
-﻿// MainWndColorDlg.cpp : 实现文件
+// MainWndColorDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -35,7 +35,9 @@ void CMainWndColorDlg::DoDataExchange(CDataExchange* pDX)
 
 
 BEGIN_MESSAGE_MAP(CMainWndColorDlg, CBaseDialog)
+    ON_NOTIFY(NM_CLICK, IDC_LIST1, &CMainWndColorDlg::OnNMClickList1)
     ON_NOTIFY(NM_DBLCLK, IDC_LIST1, &CMainWndColorDlg::OnNMDblclkList1)
+    ON_WM_SIZE()
 END_MESSAGE_MAP()
 
 
@@ -51,14 +53,9 @@ BOOL CMainWndColorDlg::OnInitDialog()
     SetIcon(theApp.GetMenuIcon(IDI_MAIN_WINDOW), FALSE);		// 设置小图标
 
     //初始化列表控件
-    CRect rect;
-    m_list_ctrl.GetClientRect(rect);
-    m_list_ctrl.SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
-    int width0, width1;
-    width0 = rect.Width() * 2 / 3;
-    width1 = rect.Width() - width0 - theApp.DPI(20) - 1;
-    m_list_ctrl.InsertColumn(0, CCommon::LoadText(IDS_ITEM), LVCFMT_LEFT, width0);		//插入第0列
-    m_list_ctrl.InsertColumn(1, CCommon::LoadText(IDS_COLOR), LVCFMT_LEFT, width1);		//插入第1列
+    m_list_ctrl.SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP | LVS_EX_DOUBLEBUFFER);
+    m_list_ctrl.InsertColumn(0, CCommon::LoadText(IDS_ITEM), LVCFMT_LEFT, 100);		//插入第0列
+    m_list_ctrl.InsertColumn(1, CCommon::LoadText(IDS_COLOR), LVCFMT_LEFT, 60);		//插入第1列
     m_list_ctrl.SetDrawItemRangMargin(theApp.DPI(2));
 
     static std::set<CommonDisplayItem> all_skin_items;
@@ -76,6 +73,7 @@ BOOL CMainWndColorDlg::OnInitDialog()
             m_list_ctrl.SetItemData(index, (DWORD_PTR)&(*iter));
         }
     }
+    AdjustColumnWidths();
 
 
 	return TRUE;  // return TRUE unless you set the focus to a control
@@ -84,20 +82,55 @@ BOOL CMainWndColorDlg::OnInitDialog()
 
 
 
+void CMainWndColorDlg::OnNMClickList1(NMHDR *pNMHDR, LRESULT *pResult)
+{
+    LPNMITEMACTIVATE pNMItemActivate = reinterpret_cast<LPNMITEMACTIVATE>(pNMHDR);
+    if (pNMItemActivate != nullptr && pNMItemActivate->iItem >= 0 && pNMItemActivate->iSubItem == 1)
+    {
+        OnNMDblclkList1(pNMHDR, pResult);
+        return;
+    }
+    *pResult = 0;
+}
+
 void CMainWndColorDlg::OnNMDblclkList1(NMHDR *pNMHDR, LRESULT *pResult)
 {
     LPNMITEMACTIVATE pNMItemActivate = reinterpret_cast<LPNMITEMACTIVATE>(pNMHDR);
     // TODO: 在此添加控件通知处理程序代码
     int index = pNMItemActivate->iItem;
-    COLORREF color = m_list_ctrl.GetItemColor(index, 1);
-    CMFCColorDialogEx colorDlg(color, 0, this);
-    if (colorDlg.DoModal() == IDOK)
+    if (index >= 0)
     {
-        color = colorDlg.GetColor();
-        m_list_ctrl.SetItemColor(index, 1, color);
-        CommonDisplayItem* item = (CommonDisplayItem*)(m_list_ctrl.GetItemData(index));
-        m_colors[*item] = color;
+        COLORREF color = m_list_ctrl.GetItemColor(index, 1);
+        CMFCColorDialogEx colorDlg(color, 0, this);
+        if (colorDlg.DoModal() == IDOK)
+        {
+            color = colorDlg.GetColor();
+            m_list_ctrl.SetItemColor(index, 1, color);
+            CommonDisplayItem* item = (CommonDisplayItem*)(m_list_ctrl.GetItemData(index));
+            m_colors[*item] = color;
+        }
     }
 
     *pResult = 0;
+}
+
+void CMainWndColorDlg::AdjustColumnWidths()
+{
+    if (m_list_ctrl.GetSafeHwnd() == NULL)
+        return;
+    CRect rect;
+    m_list_ctrl.GetClientRect(&rect);
+    if (rect.Width() <= 0)
+        return;
+    int width0 = rect.Width() * 3 / 5;
+    int width1 = (std::max)(theApp.DPI(48), rect.Width() - width0);
+    m_list_ctrl.SetColumnWidth(0, width0);
+    m_list_ctrl.SetColumnWidth(1, width1);
+}
+
+void CMainWndColorDlg::OnSize(UINT nType, int cx, int cy)
+{
+    CBaseDialog::OnSize(nType, cx, cy);
+    if (nType != SIZE_MINIMIZED)
+        AdjustColumnWidths();
 }

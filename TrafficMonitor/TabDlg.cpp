@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "TabDlg.h"
 #include "TrafficMonitor.h"
 
@@ -41,13 +41,6 @@ BOOL CTabDlg::OnInitDialog()
 {
     CBaseDialog::OnInitDialog();
 
-    // TODO:  在此添加额外的初始化
-    //将窗口背景设置成白色
-    if (theApp.m_win_version.IsWindows11OrLater())
-        SetBackgroundColor(RGB(249, 249, 249));
-    else
-        SetBackgroundColor(RGB(255, 255, 255));
-
     return TRUE;  // return TRUE unless you set the focus to a control
                   // 异常: OCX 属性页应返回 FALSE
 }
@@ -65,7 +58,9 @@ CWnd* CTabDlg::GetParentWindow()
 void CTabDlg::SetScrollbarInfo(int nPage, int nMax)
 {
     // 获取滚动条状态
-    SCROLLINFO scrollinfo;
+    SCROLLINFO scrollinfo{};
+    scrollinfo.cbSize = sizeof(SCROLLINFO);
+    scrollinfo.fMask = SIF_ALL;
     GetScrollInfo(SB_VERT, &scrollinfo, SIF_ALL);
     if (m_scroll_enable)
         m_last_pos = scrollinfo.nPos - scrollinfo.nMin;     // 如果已启用滚动则记录当前滚动位置
@@ -90,11 +85,14 @@ void CTabDlg::SetScrollbarInfo(int nPage, int nMax)
     // 执行滚动
     if (m_last_pos != 0)
         ScrollWindow(0, -m_last_pos);
+    RefreshCardLayout();
 }
 
 void CTabDlg::ScrollWindowSimple(int step, bool absolute)
 {
-    SCROLLINFO scrollinfo;
+    SCROLLINFO scrollinfo{};
+    scrollinfo.cbSize = sizeof(SCROLLINFO);
+    scrollinfo.fMask = SIF_ALL;
     GetScrollInfo(SB_VERT, &scrollinfo, SIF_ALL);
     if (step == INT_MAX)
         step = scrollinfo.nPage;
@@ -122,9 +120,15 @@ void CTabDlg::ScrollWindowSimple(int step, bool absolute)
         step += scrollinfo.nPos - offset_diff;
         scrollinfo.nPos = offset_diff;
     }
+    if (step == 0 && scrollinfo.nPos == m_last_pos)
+        return;
     SetScrollInfo(SB_VERT, &scrollinfo, SIF_ALL);
     m_last_pos = scrollinfo.nPos;
+    SetRedraw(FALSE);
     ScrollWindow(0, step);
+    RefreshCardLayout();
+    SetRedraw(TRUE);
+    RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
 void CTabDlg::EnableDlgCtrl(UINT id, bool enable)
@@ -209,7 +213,9 @@ BOOL CTabDlg::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
     {
         int step = theApp.DPI(64) * zDelta / 120;
         ScrollWindowSimple(step);
-        SCROLLINFO scrollinfo;
+        SCROLLINFO scrollinfo{};
+        scrollinfo.cbSize = sizeof(SCROLLINFO);
+        scrollinfo.fMask = SIF_ALL;
         GetScrollInfo(SB_VERT, &scrollinfo, SIF_ALL);
         m_last_pos = scrollinfo.nPos;
     }
@@ -228,9 +234,11 @@ void CTabDlg::OnOK()
 
 bool CTabDlg::IsScrollBarVisible()
 {
-    SCROLLINFO scrollinfo;
+    SCROLLINFO scrollinfo{};
+    scrollinfo.cbSize = sizeof(SCROLLINFO);
+    scrollinfo.fMask = SIF_ALL;
     GetScrollInfo(SB_VERT, &scrollinfo, SIF_ALL);
-    bool visible = scrollinfo.nPage < scrollinfo.nMax;
+    bool visible = static_cast<int>(scrollinfo.nPage) < scrollinfo.nMax;
     return visible;
 }
 

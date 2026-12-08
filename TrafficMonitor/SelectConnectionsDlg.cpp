@@ -1,4 +1,4 @@
-﻿// SelectConnectionsDlg.cpp: 实现文件
+// SelectConnectionsDlg.cpp: 实现文件
 //
 
 #include "stdafx.h"
@@ -50,7 +50,7 @@ BOOL CSelectConnectionsDlg::OnInitDialog()
 
     // TODO:  在此添加额外的初始化
     SetIcon(theApp.GetMenuIcon(IDI_CONNECTION), FALSE);
-    m_list_ctrl.SetItemHeight(0, theApp.DPI(20));
+    m_list_ctrl.SetItemHeight(0, theApp.DPI(26));
 
     //向列表中添加项目
     for (const auto& connection_name : m_all_connection_names)

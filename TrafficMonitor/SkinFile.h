@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CommonData.h"
 #include "TinyXml2Helper.h"
 #include "DrawCommon.h"
@@ -153,6 +153,12 @@ private:
     bool m_is_png{};
     Gdiplus::Image* m_background_png_s{};
     Gdiplus::Image* m_background_png_l{};
+    HDC m_layered_dc{ nullptr };
+    HBITMAP m_layered_dib{ nullptr };
+    HGDIOBJ m_layered_old_bmp{ nullptr };
+    RGBQUAD* m_layered_bits{ nullptr };
+    CSize m_layered_size{};
+    std::vector<uint8_t> m_alpha_zero_mask;
     int m_alpha{ 255 };     //不透明度，仅当背景为png时有效
     SkinSettingData m_setting_data;
     bool m_is_error{ false };

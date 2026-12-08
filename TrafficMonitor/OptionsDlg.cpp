@@ -1,4 +1,4 @@
-﻿// OptionsDlg.cpp : 实现文件
+// OptionsDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -59,12 +59,21 @@ BOOL COptionsDlg::OnInitDialog()
     m_tab_vect.push_back(&m_tab2_dlg);
     m_tab_vect.push_back(&m_tab3_dlg);
 
-    //获取子对话框的初始高度
-    for (const auto* pDlg : m_tab_vect)
+    //获取子对话框的初始高度（取窗口高度与最底部子控件下边距的最大值，避免底部控件被裁剪）
+    for (auto* pDlg : m_tab_vect)
     {
         CRect rect;
         pDlg->GetWindowRect(rect);
-        m_tab_height.push_back(rect.Height());
+        int max_bottom = rect.Height();
+        for (CWnd* pChild = pDlg->GetWindow(GW_CHILD); pChild != nullptr; pChild = pChild->GetWindow(GW_HWNDNEXT))
+        {
+            CRect rcChild;
+            pChild->GetWindowRect(rcChild);
+            pDlg->ScreenToClient(rcChild);
+            if (rcChild.bottom + theApp.DPI(10) > max_bottom)
+                max_bottom = rcChild.bottom + theApp.DPI(10);
+        }
+        m_tab_height.push_back(max_bottom);
     }
 
     //添加对话框
@@ -81,7 +90,6 @@ BOOL COptionsDlg::OnInitDialog()
     m_tab.SetImageList(&ImageList);
     ImageList.Detach();
 
-    m_tab.SetItemSize(CSize(theApp.DPI(60), theApp.DPI(24)));
     m_tab.AdjustTabWindowSize();
 
     //为每个子窗口设置滚动信息

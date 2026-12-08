@@ -1,8 +1,9 @@
-﻿// CLinkStatic.cpp: 实现文件
+// CLinkStatic.cpp: 实现文件
 
 #include "stdafx.h"
 #include "TrafficMonitor.h"
 #include "LinkStatic.h"
+#include "ModernUIHelper.h"
 
 
 // CLinkStatic
@@ -133,23 +134,33 @@ void CLinkStatic::OnPaint()
         m_hover_font.CreateFontIndirect(&lf);
     }
 
+    const auto& pal = ModernUI::GetPalette();
     if (IsLinkValid())
     {
         if (m_bHot)
             dc.SelectObject(&m_hover_font);
         else
             dc.SelectObject(GetFont());
-        dc.SetTextColor(GetSysColor(COLOR_HOTLIGHT));
+        dc.SetTextColor(pal.link_color);
     }
     else
     {
         dc.SelectObject(GetFont());
+        dc.SetTextColor(pal.text_secondary);
     }
 	dc.SetBkMode(TRANSPARENT);
 	CRect rect;
 	this->GetClientRect(&rect);
-	//画背景
-	dc.FillSolidRect(rect, m_back_color);
+	//画背景 (adapt automatically to Light/Dark Fluent card or window canvas)
+    COLORREF bg = pal.bg_window;
+    if (CWnd* pParent = GetParent())
+    {
+        std::vector<ModernUI::GroupCardInfo> cards;
+        ModernUI::CollectVisibleGroupBoxes(pParent->GetSafeHwnd(), cards);
+        if (ModernUI::IsControlInsideCard(pParent->GetSafeHwnd(), m_hWnd, cards))
+            bg = pal.bg_card;
+    }
+	dc.FillSolidRect(rect, bg);
 	///输出文字
     CString text;
     GetWindowText(text);

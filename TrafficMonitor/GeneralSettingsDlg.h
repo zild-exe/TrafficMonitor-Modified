@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "TabDlg.h"
 #include "SpinEdit.h"
 #include "ComboBox2.h"
@@ -34,6 +34,7 @@ protected:
     bool m_show_all_interface_modified{ false };
     int m_monitor_time_span_ori{};
     int m_update_source_ori{};
+    bool m_ui_dark_mode_ori{ false };
     //bool m_taskbar_item_modified{ false };
     wstring m_auto_run_path;
 
@@ -52,6 +53,7 @@ protected:
     CComboBox2 m_select_cpu_combo;
     CButton m_plugin_manager_btn;
     CButton m_select_connection_btn;
+    CComboBox2 m_ui_theme_combo;
 
     virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
 
@@ -68,6 +70,8 @@ protected:
 
     //添加或更新开机自动运行的鼠标提示
     void AddOrUpdateAutoRunTooltip(bool add);
+    void ApplyLiveThemePreview();
+    void PopulateHardDiskCombo();
 
     DECLARE_MESSAGE_MAP()
 public:
@@ -102,6 +106,7 @@ public:
     afx_msg void OnCbnSelchangeSelectCpuCombo();
     afx_msg void OnBnClickedPluginManageButton();
     afx_msg void OnBnClickedShowNotifyIconCheck();
+    afx_msg void OnCbnSelchangeUiThemeCombo();
     afx_msg void OnBnClickedSelectConnectionsButton();
     afx_msg void OnBnClickedResetAutoRunButton();
     afx_msg void OnEnChangeMonitorSpanEdit();

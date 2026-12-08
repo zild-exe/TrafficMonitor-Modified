@@ -1,9 +1,10 @@
-﻿// CMFCColorDialogEx.cpp: 实现文件
+// CMFCColorDialogEx.cpp: 实现文件
 //
 
 #include "stdafx.h"
 #include "CMFCColorDialogEx.h"
 #include "Common.h"
+#include "ModernUIHelper.h"
 #include "TrafficMonitor.h"
 
 // CMFCColorDialogEx
@@ -22,6 +23,7 @@ CMFCColorDialogEx::~CMFCColorDialogEx()
 
 
 BEGIN_MESSAGE_MAP(CMFCColorDialogEx, CMFCColorDialog)
+	ON_WM_DRAWITEM()
 END_MESSAGE_MAP()
 
 
@@ -48,11 +50,38 @@ BOOL CMFCColorDialogEx::OnInitDialog()
 
 	CCommon::SetDialogFont(this, &m_dlg_font);
 
-	CWnd* pPropSheet = m_pColourSheetOne->GetParent();
+	CWnd* pPropSheet = m_pColourSheetOne ? m_pColourSheetOne->GetParent() : nullptr;
 	if (pPropSheet != nullptr)
 		CCommon::SetDialogFont(pPropSheet, &m_dlg_font);
 
+	ModernUI::ThemeExternalDialog(m_hWnd, true);
+	if (::IsWindow(m_btnColorSelect.GetSafeHwnd()))
+		m_btnColorSelect.Invalidate(FALSE);
+	if (pPropSheet && ::IsWindow(pPropSheet->GetSafeHwnd()))
+		ModernUI::ThemeExternalDialog(pPropSheet->GetSafeHwnd(), false);
+	if (m_pColourSheetOne && ::IsWindow(m_pColourSheetOne->GetSafeHwnd()))
+		ModernUI::ThemeExternalDialog(m_pColourSheetOne->GetSafeHwnd(), false);
+	if (m_pColourSheetTwo && ::IsWindow(m_pColourSheetTwo->GetSafeHwnd()))
+		ModernUI::ThemeExternalDialog(m_pColourSheetTwo->GetSafeHwnd(), false);
+
 	return TRUE;  // return TRUE unless you set the focus to a control
 				  // 异常: OCX 属性页应返回 FALSE
+}
+
+void CMFCColorDialogEx::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDIS)
+{
+	if (lpDIS != nullptr && lpDIS->hwndItem == m_btnColorSelect.GetSafeHwnd())
+	{
+		ModernUI::DrawOwnerDrawModernButton(
+			lpDIS->hwndItem,
+			lpDIS->hDC,
+			m_btnColorSelect.IsPressed() != FALSE,
+			m_btnColorSelect.IsHighlighted() != FALSE,
+			(lpDIS->itemState & ODS_DISABLED) != 0,
+			(lpDIS->itemState & ODS_FOCUS) != 0,
+			true);
+		return;
+	}
+	CMFCColorDialog::OnDrawItem(nIDCtl, lpDIS);
 }
 

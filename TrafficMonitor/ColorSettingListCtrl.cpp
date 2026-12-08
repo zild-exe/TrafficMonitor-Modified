@@ -1,5 +1,8 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "ColorSettingListCtrl.h"
+#include "ModernUIHelper.h"
+#include "TrafficMonitor.h"
+#include <gdiplus.h>
 
 IMPLEMENT_DYNAMIC(CColorSettingListCtrl, CListCtrl)
 
@@ -33,74 +36,78 @@ void CColorSettingListCtrl::OnNMCustomdraw(NMHDR *pNMHDR, LRESULT *pResult)
 	*pResult = CDRF_DODEFAULT;
 	LPNMLVCUSTOMDRAW lplvdr = reinterpret_cast<LPNMLVCUSTOMDRAW>(pNMHDR);
 	NMCUSTOMDRAW& nmcd = lplvdr->nmcd;
-	switch (lplvdr->nmcd.dwDrawStage)	//判断状态   
+	const auto& pal = ModernUI::GetPalette();
+	switch (lplvdr->nmcd.dwDrawStage)
 	{
 	case CDDS_PREPAINT:
 		*pResult = CDRF_NOTIFYITEMDRAW;
 		break;
-	case CDDS_ITEMPREPAINT:			//如果为画ITEM之前就要进行颜色的改变
-		if (nmcd.dwItemSpec >= 0 && nmcd.dwItemSpec < GetItemCount())
+	case CDDS_ITEMPREPAINT:
+		*pResult = CDRF_NOTIFYSUBITEMDRAW;
+		break;
+	case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+		if (nmcd.dwItemSpec < static_cast<DWORD_PTR>(GetItemCount()))
 		{
-			//double range = m_item_rage_data[nmcd.dwItemSpec].data_value;
-			//CDC* pDC = CDC::FromHandle(nmcd.hdc);		//获取绘图DC
-			//CRect item_rect, draw_rect;
-			//GetSubItemRect(nmcd.dwItemSpec,m_draw_item_range_row, LVIR_BOUNDS, item_rect);	//获取绘图单元格的矩形区域
-			//CDrawCommon::SetDrawRect(pDC, item_rect);		//设置绘图区域为当前列
-			//draw_rect = item_rect;
-			//if (draw_rect.Height() > 2 * m_margin)
-			//{
-			//	draw_rect.top += m_margin;
-			//	draw_rect.bottom -= m_margin;
-			//}
-			//int width;
-			//if (m_use_log_scale)	//使用对数比例（y=ln(x+1)）
-			//{
-			//	range = std::log(range + 1);
-			//	width = static_cast<int>(range*draw_rect.Width() / std::log(1000 + 1));
-			//}
-			//else		//使用线性比例（y=x）
-			//{
-			//	width = static_cast<int>(range*draw_rect.Width() / 1000);
-			//}
-			//draw_rect.right = draw_rect.left + width;
-			//pDC->FillSolidRect(draw_rect, m_item_rage_data[nmcd.dwItemSpec].color);
+			const int row = static_cast<int>(nmcd.dwItemSpec);
+			const int col = lplvdr->iSubItem;
+			const bool selected = (GetItemState(row, LVIS_SELECTED) & LVIS_SELECTED) != 0;
+			lplvdr->clrText = pal.text_primary;
+			lplvdr->clrTextBk = selected ? pal.list_selected_bg : pal.bg_card;
 
-			////当前列绘制完成后将绘图区域设置为左边的区域，防止当前列的区域被覆盖
-			//CRect rect1{ item_rect };
-			//rect1.left = 0;
-			//rect1.right = item_rect.left;
-			//CDrawCommon::SetDrawRect(pDC, rect1);
+			auto rowIt = m_colors.find(row);
+			if (rowIt != m_colors.end())
+			{
+				auto colIt = rowIt->second.find(col);
+				if (colIt != rowIt->second.end())
+				{
+					CDC* pDC = CDC::FromHandle(nmcd.hdc);
+					CRect item_rect;
+					GetSubItemRect(row, col, LVIR_BOUNDS, item_rect);
+					if (!item_rect.IsRectEmpty())
+					{
+						int savedDC = pDC->SaveDC();
+						pDC->IntersectClipRect(&item_rect);
+						{
+							CDrawDoubleBuffer draw_double_buffer(pDC, item_rect);
+							int dpi = ModernUI::GetWindowDpi(m_hWnd);
 
-            CDC* pDC = CDC::FromHandle(nmcd.hdc);		//获取绘图DC
-            CRect item_rect;
-            auto& col_color_map = m_colors[nmcd.dwItemSpec];
-            for (auto iter = col_color_map.begin(); iter != col_color_map.end(); ++iter)
-            {
-                GetSubItemRect(nmcd.dwItemSpec, iter->first, LVIR_BOUNDS, item_rect);	//获取绘图单元格的矩形区域
-                //设置绘图剪辑区域
-                CDrawCommon::SetDrawRect(pDC, item_rect);
-                //使用双缓冲绘图
-                CDrawDoubleBuffer draw_double_buffer(pDC, item_rect);
-                //填充背景
-                item_rect.MoveToXY(0, 0);
-                draw_double_buffer.GetMemDC()->FillSolidRect(item_rect, GetSysColor(COLOR_WINDOW));
-                //绘制颜色矩形
-                item_rect.DeflateRect(m_margin, m_margin);
-                draw_double_buffer.GetMemDC()->FillSolidRect(item_rect, iter->second);
-                //绘制矩形边框
-                CDrawCommon drawer;
-                drawer.Create(draw_double_buffer.GetMemDC(), this);
-                drawer.DrawRectOutLine(item_rect, RGB(192, 192, 192));
-            }
-            //当前列绘制完成后将绘图区域设置为第一列的区域，防止颜色列的区域被覆盖
-            CRect rect1{};
-            GetSubItemRect(nmcd.dwItemSpec, 1, LVIR_BOUNDS, rect1);	//获取第1列单元格的矩形区域
-            rect1.right = rect1.left;
-            rect1.left = 0;
-            CDrawCommon::SetDrawRect(pDC, rect1);
+							item_rect.MoveToXY(0, 0);
+							draw_double_buffer.GetMemDC()->FillSolidRect(item_rect, selected ? pal.list_selected_bg : pal.bg_card);
 
+							int padH = (std::max)(static_cast<int>(m_margin), ModernUI::ScaleDPI(6, dpi));
+							int padV = ModernUI::ScaleDPI(3, dpi);
+							if (item_rect.Height() > padV * 2 + 4)
+								item_rect.DeflateRect(padH, padV);
+							else
+								item_rect.DeflateRect(m_margin, m_margin);
+
+							if (item_rect.Width() > 2 && item_rect.Height() > 2)
+							{
+								Gdiplus::Graphics g(draw_double_buffer.GetMemDC()->GetSafeHdc());
+								g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+								g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
+								float radius = static_cast<float>(ModernUI::ScaleDPI(4, dpi));
+								float w = static_cast<float>(item_rect.Width() - 1);
+								float h = static_cast<float>(item_rect.Height() - 1);
+								float d = (std::min)(radius * 2.0f, (std::min)(w, h));
+								Gdiplus::GraphicsPath path;
+								path.AddArc(static_cast<float>(item_rect.left), static_cast<float>(item_rect.top), d, d, 180.0f, 90.0f);
+								path.AddArc(static_cast<float>(item_rect.left) + w - d, static_cast<float>(item_rect.top), d, d, 270.0f, 90.0f);
+								path.AddArc(static_cast<float>(item_rect.left) + w - d, static_cast<float>(item_rect.top) + h - d, d, d, 0.0f, 90.0f);
+								path.AddArc(static_cast<float>(item_rect.left), static_cast<float>(item_rect.top) + h - d, d, d, 90.0f, 90.0f);
+								path.CloseFigure();
+								Gdiplus::SolidBrush fill(Gdiplus::Color(255, GetRValue(colIt->second), GetGValue(colIt->second), GetBValue(colIt->second)));
+								g.FillPath(&fill, &path);
+								Gdiplus::Pen border(Gdiplus::Color(255, GetRValue(pal.border_control), GetGValue(pal.border_control), GetBValue(pal.border_control)), 1.0f);
+								g.DrawPath(&border, &path);
+							}
+						}
+						pDC->RestoreDC(savedDC);
+						*pResult = CDRF_SKIPDEFAULT;
+					}
+				}
+			}
 		}
-		*pResult = CDRF_DODEFAULT;
 		break;
 	}
 }

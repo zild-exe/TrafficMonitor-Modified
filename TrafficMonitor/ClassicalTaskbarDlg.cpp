@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "ClassicalTaskbarDlg.h"
 
 void CClassicalTaskbarDlg::AdjustTaskbarWndPos(bool force_adjust)
@@ -35,7 +35,11 @@ void CClassicalTaskbarDlg::AdjustTaskbarWndPos(bool force_adjust)
             m_rect.MoveToY((m_rcBar.Height() - m_rect.Height()) / 2);
             if (theApp.m_taskbar_data.horizontal_arrange && theApp.m_win_version.IsWindows7())
                 m_rect.MoveToY(m_rect.top + DPI(1));
-            MoveWindow(m_rect);
+            CRect rcCur;
+            GetWindowRect(&rcCur);
+            ::MapWindowPoints(nullptr, GetParentHwnd(), reinterpret_cast<LPPOINT>(&rcCur), 2);
+            if (rcCur != m_rect)
+                MoveWindow(m_rect);
         }
     }
     else        //当任务栏在屏幕在左侧或右侧时
@@ -62,7 +66,11 @@ void CClassicalTaskbarDlg::AdjustTaskbarWndPos(bool force_adjust)
             int left_space = DPI(2);
             if (m_rect.left < left_space)
                 m_rect.MoveToX(left_space);
-            MoveWindow(m_rect);
+            CRect rcCur;
+            GetWindowRect(&rcCur);
+            ::MapWindowPoints(nullptr, GetParentHwnd(), reinterpret_cast<LPPOINT>(&rcCur), 2);
+            if (rcCur != m_rect)
+                MoveWindow(m_rect);
         }
     }
 }

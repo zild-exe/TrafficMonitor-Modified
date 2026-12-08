@@ -1,4 +1,4 @@
-﻿// CColorStatic
+// CColorStatic
 //派生自CStatic，用于显示颜色的Static控件
 #pragma once
 #define WM_STATIC_CLICKED (WM_USER + 1001)
@@ -21,7 +21,9 @@ protected:
 	//COLORREF m_fill_color{ RGB(255, 255,255) };
 	vector<COLORREF> m_colors;
 	bool m_hover{ false };		//当鼠标指向控件时为true
+	bool m_pressed{ false };
 	bool m_link_cursor{ false };	//是否启用超链接形状的光标
+	int m_inside_card_cache{ -1 };	// -1=unknown, 0=window bg, 1=card bg
 
 protected:
 	DECLARE_MESSAGE_MAP()
@@ -32,5 +34,8 @@ public:
 	afx_msg BOOL OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message);
 	virtual void PreSubclassWindow();
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
+	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
+	afx_msg void OnLButtonDblClk(UINT nFlags, CPoint point);
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
+	afx_msg void OnCaptureChanged(CWnd* pWnd);
 };

@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "DiskUsage.h"
 #include <algorithm>
 #include <cmath>
@@ -9,9 +9,8 @@ CPdhDiskUsage::CPdhDiskUsage()
     m_isAvailable = Initialize();
     if (m_isAvailable)
     {
-        // 预热：触发PDH内部初始化（首次QueryValues会填充实例列表）
-        std::vector<CounterValueItem> dummy;
-        QueryValues(dummy);
+        // 预热：仅收集首个PDH基线样本，避免无意义的数组格式化分配
+        PdhCollectQueryData(query);
         ExtractDiskNames();
     }
 }
@@ -50,6 +49,17 @@ int CPdhDiskUsage::CalculateUtilization(double idleTime) const
     return static_cast<int>(utilization + 0.5); // 四舍五入
 }
 
+bool CPdhDiskUsage::Reinitialize()
+{
+    m_isAvailable = CPdhQuery::Reinitialize();
+    if (m_isAvailable)
+    {
+        PdhCollectQueryData(query);
+        ExtractDiskNames();
+    }
+    return m_isAvailable;
+}
+
 bool CPdhDiskUsage::GetDiskUsage(int diskIndex, int& usage)
 {
     usage = 0;
@@ -66,15 +76,53 @@ bool CPdhDiskUsage::GetDiskUsage(int diskIndex, int& usage)
         return true;
     }
     return false;
-
 }
 
-int CPdhDiskUsage::FindDiskIndex(const std::wstring diskName)
+bool CPdhDiskUsage::GetDiskUsage(const std::wstring& diskName, int& usage)
+{
+    usage = 0;
+    if (!m_isAvailable)
+        return false;
+
+    std::vector<CounterValueItem> values;
+    if (!QueryValues(values) || values.empty())
+        return false;
+
+    if (m_diskNames.size() != values.size())
+    {
+        m_diskNames.clear();
+        m_diskNames.reserve(values.size());
+        for (const auto& item : values)
+            m_diskNames.push_back(CString(item.name.c_str()));
+    }
+
+    auto findByName = [&](const std::wstring& target) -> int {
+        if (target.empty())
+            return -1;
+        for (int i = 0; i < static_cast<int>(values.size()); i++)
+        {
+            if (_wcsicmp(values[i].name.c_str(), target.c_str()) == 0)
+                return i;
+        }
+        return -1;
+    };
+
+    int targetIdx = findByName(diskName);
+    if (targetIdx < 0)
+        targetIdx = findByName(L"_Total");
+    if (targetIdx < 0)
+        targetIdx = 0;
+
+    usage = CalculateUtilization(values[targetIdx].value);
+    return true;
+}
+
+int CPdhDiskUsage::FindDiskIndex(const std::wstring& diskName)
 {
     int disk_index = -1;
     for (int i = 0; i < static_cast<int>(m_diskNames.size()); i++)
     {
-        if (diskName == m_diskNames[i].GetString())
+        if (_wcsicmp(diskName.c_str(), m_diskNames[i].GetString()) == 0)
         {
             disk_index = i;
             break;

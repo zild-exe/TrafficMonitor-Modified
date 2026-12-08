@@ -1,4 +1,4 @@
-﻿// GeneralSettingsDlg.cpp : implementation file
+// GeneralSettingsDlg.cpp : implementation file
 //
 
 #include "stdafx.h"
@@ -57,6 +57,7 @@ void CGeneralSettingsDlg::SetControlMouseWheelEnable(bool enable)
     m_mbd_temp_tip_edit.SetMouseWheelEnable(enable);
     m_hard_disk_combo.SetMouseWheelEnable(enable);
     m_select_cpu_combo.SetMouseWheelEnable(enable);
+    m_ui_theme_combo.SetMouseWheelEnable(enable);
 }
 
 void CGeneralSettingsDlg::OnSettingsApplied()
@@ -64,6 +65,7 @@ void CGeneralSettingsDlg::OnSettingsApplied()
     //当设置被应用时，重置xxxx_ori的值
     m_monitor_time_span_ori = m_data.monitor_time_span;
     m_update_source_ori = m_data.update_source;
+    m_ui_dark_mode_ori = m_data.ui_dark_mode;
 }
 
 bool CGeneralSettingsDlg::InitializeControls()
@@ -79,34 +81,42 @@ bool CGeneralSettingsDlg::InitializeControls()
     RepositionTextBasedControls({
         { CtrlTextInfo::L4, IDC_RESET_AUTO_RUN_BUTTON, CtrlTextInfo::W16 }
         });
+    RepositionTextBasedControls({
+        { CtrlTextInfo::L4, IDC_OPEN_CONFIG_PATH_BUTTON, CtrlTextInfo::W16 }
+        });
 
     RepositionTextBasedControls({
         { CtrlTextInfo::L4, IDC_LANGUAGE_STATIC },
         { CtrlTextInfo::L3, IDC_LANGUAGE_COMBO }
         });
 
+    RepositionTextBasedControls({
+        { CtrlTextInfo::L4, IDC_UI_THEME_STATIC },
+        { CtrlTextInfo::L3, IDC_UI_THEME_COMBO }
+        });
+
     //调整“今日使用流量已达到”这一行控件的水平位置
     RepositionTextBasedControls({
-        { CtrlTextInfo::L4, IDC_TODAY_TRAFFIC_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_TODAY_TRAFFIC_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_TODAY_TRAFFIC_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_TODAY_TRAFFIC_TIP_COMBO },
         { CtrlTextInfo::L1, IDC_TODAY_TRAFFIC_BACK_STATIC}
         });
     //调整“内存使用率已达到”、“温度已达到”这几行控件的水平位置
     RepositionTextBasedControls({
-        { CtrlTextInfo::L4, IDC_MEMORY_USAGE_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_MEMORY_USAGE_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_MEMORY_USAGE_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_MEMORY_USAGE_BACK_STATIC },
-        { CtrlTextInfo::L4, IDC_CPU_TEMP_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_CPU_TEMP_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_CPU_TEMP_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_CPU_TEMP_STATIC },
-        { CtrlTextInfo::L4, IDC_GPU_TEMP_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_GPU_TEMP_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_GPU_TEMP_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_GPU_TEMP_STATIC },
-        { CtrlTextInfo::L4, IDC_HDD_TEMP_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_HDD_TEMP_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_HDD_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_HDD_STATIC },
-        { CtrlTextInfo::L4, IDC_MBD_TEMP_TIP_CHECK, CtrlTextInfo::W24 },
+        { CtrlTextInfo::L4, IDC_MBD_TEMP_TIP_CHECK, CtrlTextInfo::W32 },
         { CtrlTextInfo::L3, IDC_MBD_TEMP_TIP_EDIT },
         { CtrlTextInfo::L2, IDC_MBD_TEMP_STATIC },
         });
@@ -147,12 +157,7 @@ bool CGeneralSettingsDlg::ShowHardwareMonitorWarning()
 
 void CGeneralSettingsDlg::AddOrUpdateAutoRunTooltip(bool add)
 {
-    CString str_tool_tip;
-#ifdef WITHOUT_TEMPERATURE
-    str_tool_tip = CCommon::LoadText(IDS_AUTO_RUN_METHOD_REGESTRY);
-#else
-    str_tool_tip = CCommon::LoadText(IDS_AUTO_RUN_METHOD_TASK_SCHEDULE);
-#endif
+    CString str_tool_tip = CCommon::LoadText(IDS_AUTO_RUN_METHOD_REGESTRY);
     if (!m_auto_run_path.empty())
     {
         str_tool_tip += _T("\r\n");
@@ -187,6 +192,7 @@ void CGeneralSettingsDlg::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_SELECT_CPU_COMBO, m_select_cpu_combo);
     DDX_Control(pDX, IDC_PLUGIN_MANAGE_BUTTON, m_plugin_manager_btn);
     DDX_Control(pDX, IDC_SELECT_CONNECTIONS_BUTTON, m_select_connection_btn);
+    DDX_Control(pDX, IDC_UI_THEME_COMBO, m_ui_theme_combo);
 }
 
 void CGeneralSettingsDlg::SetControlEnable()
@@ -232,6 +238,7 @@ BEGIN_MESSAGE_MAP(CGeneralSettingsDlg, CTabDlg)
     ON_CBN_SELCHANGE(IDC_SELECT_CPU_COMBO, &CGeneralSettingsDlg::OnCbnSelchangeSelectCpuCombo)
     ON_BN_CLICKED(IDC_PLUGIN_MANAGE_BUTTON, &CGeneralSettingsDlg::OnBnClickedPluginManageButton)
     ON_BN_CLICKED(IDC_SHOW_NOTIFY_ICON_CHECK, &CGeneralSettingsDlg::OnBnClickedShowNotifyIconCheck)
+    ON_CBN_SELCHANGE(IDC_UI_THEME_COMBO, &CGeneralSettingsDlg::OnCbnSelchangeUiThemeCombo)
     ON_BN_CLICKED(IDC_SELECT_CONNECTIONS_BUTTON, &CGeneralSettingsDlg::OnBnClickedSelectConnectionsButton)
     ON_BN_CLICKED(IDC_RESET_AUTO_RUN_BUTTON, &CGeneralSettingsDlg::OnBnClickedResetAutoRunButton)
     ON_BN_CLICKED(IDC_USE_HARDWARE_MONITOR_RADIO, &CGeneralSettingsDlg::OnBnClickedUseHardwareMonitorRadio)
@@ -256,6 +263,10 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
         EnableDlgCtrl(IDC_SHOW_NOTIFY_ICON_CHECK, FALSE);
     }
     CheckDlgButton(IDC_SHOW_NOTIFY_ICON_CHECK, m_data.show_notify_icon);
+    m_ui_dark_mode_ori = m_data.ui_dark_mode;
+    m_ui_theme_combo.AddString(CCommon::LoadText(L"TXT_THEME_LIGHT"));
+    m_ui_theme_combo.AddString(CCommon::LoadText(L"TXT_THEME_DARK"));
+    m_ui_theme_combo.SetCurSel(m_data.ui_dark_mode ? 1 : 0);
 
     if (m_data.update_source == 0)
         CheckDlgButton(IDC_GITHUB_RADIO, TRUE);
@@ -358,14 +369,7 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
     m_monitor_time_span_ori = m_data.monitor_time_span;
     m_update_source_ori = m_data.update_source;
 
-    if (CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
-    {
-        const auto& disk_names = CTrafficMonitorDlg::Instance()->GetPdhDiskUsageHelper().GetDiskNames();
-        for (const auto& hdd_name : disk_names)
-            m_hard_disk_combo.AddString(hdd_name);
-        int cur_index = m_hard_disk_combo.FindString(-1, m_data.hard_disk_name.c_str());
-        m_hard_disk_combo.SetCurSel(cur_index);
-    }
+    PopulateHardDiskCombo();
 #ifndef WITHOUT_TEMPERATURE
     //初始化硬件监控Check box
     CheckDlgButton(IDC_CPU_CHECK, m_data.IsHardwareEnable(HI_CPU));
@@ -373,26 +377,18 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
     CheckDlgButton(IDC_HDD_CHECK, m_data.IsHardwareEnable(HI_HDD));
     CheckDlgButton(IDC_MBD_CHECK, m_data.IsHardwareEnable(HI_MBD));
 
+    //初始化选择CPU下拉列表
+    m_select_cpu_combo.AddString(CCommon::LoadText(IDS_AVREAGE_TEMPERATURE));
     if (theApp.m_pMonitor != nullptr)
     {
         CSingleLock sync(&theApp.m_minitor_lib_critical, TRUE);
-        //初始化选择硬盘下拉列表
-        if (!CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
-        {
-            for (const auto& hdd_item : theApp.m_pMonitor->AllHDDTemperature())
-                m_hard_disk_combo.AddString(hdd_item.first.c_str());
-            int cur_index = m_hard_disk_combo.FindString(-1, m_data.hard_disk_name.c_str());
-            m_hard_disk_combo.SetCurSel(cur_index);
-        }
-        //初始化选择CPU下拉列表
-        m_select_cpu_combo.AddString(CCommon::LoadText(IDS_AVREAGE_TEMPERATURE));
         for (const auto& cpu_item : theApp.m_pMonitor->AllCpuTemperature())
             m_select_cpu_combo.AddString(cpu_item.first.c_str());
-        int cur_index = m_select_cpu_combo.FindString(-1, m_data.cpu_core_name.c_str());
-        if (cur_index < 0)
-            cur_index = 0;
-        m_select_cpu_combo.SetCurSel(cur_index);
     }
+    int cur_index = m_select_cpu_combo.FindString(-1, m_data.cpu_core_name.c_str());
+    if (cur_index < 0)
+        cur_index = 0;
+    m_select_cpu_combo.SetCurSel(cur_index);
 #endif
 
     //不含温度监控的版本，禁用温度相关的控件
@@ -679,6 +675,11 @@ void CGeneralSettingsDlg::OnCancel()
 {
     // TODO: 在此添加专用代码和/或调用基类
     theApp.m_general_data.update_source = m_update_source_ori;      //点击“取消”时恢复开始的“更新源”选项
+    if (theApp.m_general_data.ui_dark_mode != m_ui_dark_mode_ori)
+    {
+        theApp.m_general_data.ui_dark_mode = m_ui_dark_mode_ori;
+        ModernUI::EnableDarkModeForApp();
+    }
 
     CTabDlg::OnCancel();
 }
@@ -690,6 +691,40 @@ void CGeneralSettingsDlg::OnBnClickedRestoreDefaultTimeSpanButton()
     m_monitor_span_edit.SetValue(1000);
 }
 
+
+void CGeneralSettingsDlg::PopulateHardDiskCombo()
+{
+    m_hard_disk_combo.ResetContent();
+#ifndef WITHOUT_TEMPERATURE
+    if (m_data.IsHardwareEnable(HI_HDD) && theApp.m_pMonitor != nullptr)
+    {
+        CSingleLock sync(&theApp.m_minitor_lib_critical, TRUE);
+        for (const auto& hdd_item : theApp.m_pMonitor->AllHDDTemperature())
+            m_hard_disk_combo.AddString(hdd_item.first.c_str());
+    }
+#endif
+    // Fallback to PDH PhysicalDisk instances whenever OHM storage sensors are unavailable (e.g. non-elevated or NVMe without SMART)
+    if (m_hard_disk_combo.GetCount() == 0)
+    {
+        const auto& disk_names = CTrafficMonitorDlg::Instance()->GetPdhDiskUsageHelper().GetDiskNames();
+        for (const auto& hdd_name : disk_names)
+            m_hard_disk_combo.AddString(hdd_name);
+    }
+    if (m_hard_disk_combo.GetCount() > 0)
+    {
+        int cur_index = m_hard_disk_combo.FindStringExact(-1, m_data.hard_disk_name.c_str());
+        if (cur_index < 0)
+            cur_index = m_hard_disk_combo.FindString(-1, m_data.hard_disk_name.c_str());
+        if (cur_index < 0)
+            cur_index = m_hard_disk_combo.FindString(-1, L"_Total");
+        if (cur_index < 0)
+            cur_index = 0;
+        m_hard_disk_combo.SetCurSel(cur_index);
+        CString selected;
+        m_hard_disk_combo.GetWindowText(selected);
+        m_data.hard_disk_name = selected.GetString();
+    }
+}
 
 void CGeneralSettingsDlg::OnCbnSelchangeSelectHardDiskCombo()
 {
@@ -737,6 +772,7 @@ void CGeneralSettingsDlg::OnBnClickedHddCheck()
         CheckDlgButton(IDC_HDD_CHECK, FALSE);
     }
     m_data.SetHardwareEnable(HI_HDD, checked);
+    PopulateHardDiskCombo();
 }
 
 
@@ -775,6 +811,40 @@ void CGeneralSettingsDlg::OnBnClickedShowNotifyIconCheck()
 {
     // TODO: 在此添加控件通知处理程序代码
     m_data.show_notify_icon = (IsDlgButtonChecked(IDC_SHOW_NOTIFY_ICON_CHECK) != 0);
+}
+
+void CGeneralSettingsDlg::ApplyLiveThemePreview()
+{
+    theApp.m_general_data.ui_dark_mode = m_data.ui_dark_mode;
+    ModernUI::EnableDarkModeForApp();
+    CWnd* pParentDlg = GetParentWindow();
+    if (CBaseDialog* pBase = dynamic_cast<CBaseDialog*>(pParentDlg))
+    {
+        pBase->ApplyModernTheme(TRUE);
+        ::EnumChildWindows(pBase->GetSafeHwnd(), [](HWND hChild, LPARAM) -> BOOL {
+            CWnd* pChild = CWnd::FromHandlePermanent(hChild);
+            if (CBaseDialog* pChildDlg = dynamic_cast<CBaseDialog*>(pChild))
+                pChildDlg->ApplyModernTheme(TRUE);
+            else
+            {
+                wchar_t cls[64]{};
+                ::GetClassNameW(hChild, cls, 64);
+                if (_wcsicmp(cls, WC_TABCONTROLW) == 0)
+                    ::InvalidateRect(hChild, nullptr, FALSE);
+            }
+            return TRUE;
+        }, 0);
+    }
+    else
+    {
+        ApplyModernTheme(TRUE);
+    }
+}
+
+void CGeneralSettingsDlg::OnCbnSelchangeUiThemeCombo()
+{
+    m_data.ui_dark_mode = (m_ui_theme_combo.GetCurSel() == 1);
+    ApplyLiveThemePreview();
 }
 
 

@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "SkinFile.h"
 #include "Common.h"
 #include "FilePathHelper.h"
@@ -16,6 +16,19 @@ CSkinFile::CSkinFile()
 
 CSkinFile::~CSkinFile()
 {
+    if (m_layered_dc != nullptr)
+    {
+        if (m_layered_old_bmp != nullptr)
+            ::SelectObject(m_layered_dc, m_layered_old_bmp);
+        ::DeleteDC(m_layered_dc);
+        m_layered_dc = nullptr;
+    }
+    if (m_layered_dib != nullptr)
+    {
+        ::DeleteObject(m_layered_dib);
+        m_layered_dib = nullptr;
+    }
+    m_layered_bits = nullptr;
     SAFE_DELETE(m_background_png_s);
     SAFE_DELETE(m_background_png_l);
 }
@@ -562,9 +575,53 @@ void CSkinFile::DrawInfo(CDC* pDC, bool show_more_info)
     //如果是PNG格式背景，使用UpdateLayeredWindow函数以支持透明背景，显示项目使用GDI+绘制
     if (IsPNG())
     {
-        HDC hdcMemory = CreateCompatibleDC(pDC->GetSafeHdc());
-        HBITMAP hBitMap = CreateCompatibleBitmap(pDC->GetSafeHdc(), rect.Width(), rect.Height());
-        SelectObject(hdcMemory, hBitMap);
+        const int w = rect.Width();
+        const int h = rect.Height();
+        if (w <= 0 || h <= 0)
+            return;
+
+        if (m_layered_dc == nullptr || m_layered_dib == nullptr || m_layered_size != rect.Size())
+        {
+            if (m_layered_dc != nullptr)
+            {
+                if (m_layered_old_bmp != nullptr)
+                    ::SelectObject(m_layered_dc, m_layered_old_bmp);
+                ::DeleteDC(m_layered_dc);
+                m_layered_dc = nullptr;
+                m_layered_old_bmp = nullptr;
+            }
+            if (m_layered_dib != nullptr)
+            {
+                ::DeleteObject(m_layered_dib);
+                m_layered_dib = nullptr;
+            }
+            m_layered_bits = nullptr;
+
+            BITMAPINFO bmi{};
+            bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bmi.bmiHeader.biWidth = w;
+            bmi.bmiHeader.biHeight = -h; // top-down DIB matching direct pixel scan
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = BI_RGB;
+
+            m_layered_dc = ::CreateCompatibleDC(pDC->GetSafeHdc());
+            void* pBits = nullptr;
+            m_layered_dib = ::CreateDIBSection(pDC->GetSafeHdc(), &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+            if (m_layered_dc != nullptr && m_layered_dib != nullptr && pBits != nullptr)
+            {
+                m_layered_bits = static_cast<RGBQUAD*>(pBits);
+                m_layered_old_bmp = ::SelectObject(m_layered_dc, m_layered_dib);
+                m_layered_size = rect.Size();
+            }
+            else
+            {
+                return;
+            }
+        }
+
+        const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
+        std::memset(m_layered_bits, 0, pixelCount * sizeof(RGBQUAD));
 
         BLENDFUNCTION bf{};
         bf.BlendOp = AC_SRC_OVER;
@@ -575,27 +632,30 @@ void CSkinFile::DrawInfo(CDC* pDC, bool show_more_info)
         HWND hWnd = theApp.m_pMainWnd->GetSafeHwnd();
         //绘制背景
         CDrawCommonEx gdiplus_drawer;
-        gdiplus_drawer.Create(CDC::FromHandle(hdcMemory));
+        gdiplus_drawer.Create(CDC::FromHandle(m_layered_dc));
         Gdiplus::Image* background_image{ show_more_info ? m_background_png_l : m_background_png_s };
         gdiplus_drawer.DrawImage(background_image, CPoint(0, 0), rect.Size(), CDrawCommon::StretchMode::FILL);
-        
-        //保存完全透明的像素点
-        std::set<DrawCommonHelper::Point> alpha_points;
-        DrawCommonHelper::GetBitmapAlphaPixel(hBitMap, alpha_points);
+
+        //直接从DIB缓存扫描背景透明掩码，零额外分配与RB-tree开销
+        m_alpha_zero_mask.resize(pixelCount);
+        for (size_t i = 0; i < pixelCount; ++i)
+            m_alpha_zero_mask[i] = (m_layered_bits[i].rgbReserved == 0) ? 1 : 0;
 
         //绘制显示项目
         DrawItemsInfo(gdiplus_drawer, layout, m_font);
 
-        //找出绘制显示项目前不透明，但是绘制后透明的点，并修正其alpha值
-        DrawCommonHelper::FixBitmapTextAlpha(hBitMap, m_alpha, alpha_points);
+        //找出绘制显示项目前不透明，但是绘制后被GDI清空alpha的像素，并恢复其alpha值
+        for (size_t i = 0; i < pixelCount; ++i)
+        {
+            if (m_layered_bits[i].rgbReserved == 0 && m_alpha_zero_mask[i] == 0)
+                m_layered_bits[i].rgbReserved = static_cast<BYTE>(m_alpha);
+        }
 
         SIZE sizeWindow = rect.Size();
         POINT ptSrc = { 0,0 };
-        ::UpdateLayeredWindow(hWnd, pDC->GetSafeHdc(), nullptr, &sizeWindow, hdcMemory, &ptSrc, 0, &bf, ULW_ALPHA);
+        ::UpdateLayeredWindow(hWnd, pDC->GetSafeHdc(), nullptr, &sizeWindow, m_layered_dc, &ptSrc, 0, &bf, ULW_ALPHA);
 
-        gdiplus_drawer.GetGraphics()->ReleaseHDC(hdcMemory);
-        DeleteObject(hBitMap);
-        DeleteDC(hdcMemory);
+        gdiplus_drawer.GetGraphics()->ReleaseHDC(m_layered_dc);
     }
     //bmp格式背景，使用gdi绘制背景和显示项目
     else

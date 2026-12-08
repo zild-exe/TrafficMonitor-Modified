@@ -9,8 +9,25 @@ CPdhQuery::CPdhQuery(LPCTSTR _fullCounterPath)
 
 CPdhQuery::~CPdhQuery()
 {
-    //πÿ±’≤È—Ø
-    PdhCloseQuery(query);
+    Close();
+}
+
+void CPdhQuery::Close()
+{
+    if (query != nullptr)
+    {
+        PdhCloseQuery(query);
+        query = nullptr;
+    }
+    counter = nullptr;
+    isInitialized = false;
+}
+
+bool CPdhQuery::Reinitialize()
+{
+    Close();
+    m_array_buffer.clear();
+    return Initialize();
 }
 
 bool CPdhQuery::Initialize()
@@ -19,14 +36,14 @@ bool CPdhQuery::Initialize()
         return true;
 
     PDH_STATUS status;
-    //¥Úø™≤È—Ø
+    //ÊâìÂºÄÊü•ËØ¢
     status = PdhOpenQuery(NULL, NULL, &query);
     if (status != ERROR_SUCCESS)
         return false;
 
-    //ÃÌº”º∆ ˝∆˜
+    //Ê∑ªÂä†ËÆ°Êï∞Âô®
     status = PdhAddCounter(query, fullCounterPath.GetString(), NULL, &counter);
-    //œ»µ˜”√PdhAddCounter£¨»Áπ˚ ß∞‹ π”√PdhAddEnglishCounter‘Ÿ ‘“ª¥Œ
+    //ÂÖàË∞ÉÁî®PdhAddCounterÔºåÂ¶ÇÊûúÂ§±Ë¥•‰ΩøÁî®PdhAddEnglishCounterÂÜçËØï‰∏ÄÊ¨°
     if (status != ERROR_SUCCESS)
     {
         status = PdhAddEnglishCounter(query, fullCounterPath.GetString(), NULL, &counter);
@@ -38,7 +55,7 @@ bool CPdhQuery::Initialize()
         }
     }
 
-    //≥ı ºªØº∆ ˝∆˜
+    //ÂàùÂßãÂåñËÆ°Êï∞Âô®
     PdhCollectQueryData(query);
     isInitialized = true;
     return true;
@@ -49,12 +66,14 @@ bool CPdhQuery::QueryValue(double& value)
     if (!isInitialized)
         return false;
 
-    //∏¸–¬ ˝æ›
-    PdhCollectQueryData(query);
+    //Êõ¥Êñ∞Êï∞ÊçÆ
+    if (PdhCollectQueryData(query) != ERROR_SUCCESS)
+        return false;
     PDH_FMT_COUNTERVALUE pdhValue;
     DWORD dwValue;
     PDH_STATUS status = PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, &dwValue, &pdhValue);
-    if (status != ERROR_SUCCESS)
+    if (status != ERROR_SUCCESS ||
+        (pdhValue.CStatus != PDH_CSTATUS_VALID_DATA && pdhValue.CStatus != PDH_CSTATUS_NEW_DATA))
     {
         return false;
     }
@@ -68,47 +87,39 @@ bool CPdhQuery::QueryValues(std::vector<CounterValueItem>& values)
     if (!isInitialized)
         return false;
 
-    //∏¸–¬ ˝æ›
-    PdhCollectQueryData(query);
-    DWORD dwBufferSize = 0;         // Size of the pItems buffer
-    DWORD dwItemCount = 0;          // Number of items in the pItems buffer
-    PDH_FMT_COUNTERVALUE_ITEM* pItems = NULL;
-    PDH_STATUS status = PdhGetFormattedCounterArray(counter, PDH_FMT_DOUBLE, &dwBufferSize, &dwItemCount, pItems);
-    if (PDH_MORE_DATA == status)
-    {
-        pItems = (PDH_FMT_COUNTERVALUE_ITEM*)malloc(dwBufferSize);
-        if (pItems)
-        {
-            status = PdhGetFormattedCounterArray(counter, PDH_FMT_DOUBLE, &dwBufferSize, &dwItemCount, pItems);
-            if (ERROR_SUCCESS == status)
-            {
-                // Loop through the array and print the instance name and counter value.
-                for (DWORD i = 0; i < dwItemCount; i++)
-                {
-                    CounterValueItem value_item;
-                    value_item.name = pItems[i].szName;
-                    value_item.value = pItems[i].FmtValue.doubleValue;
-                    values.push_back(value_item);
-                }
-            }
-            else
-            {
-                return false;
-            }
-
-            free(pItems);
-            pItems = NULL;
-            dwBufferSize = dwItemCount = 0;
-        }
-        else
-        {
-            return false;
-        }
-    }
-    else
-    {
+    //Êõ¥Êñ∞Êï∞ÊçÆ
+    if (PdhCollectQueryData(query) != ERROR_SUCCESS)
         return false;
+    DWORD dwBufferSize = static_cast<DWORD>(m_array_buffer.size());
+    DWORD dwItemCount = 0;
+    PDH_FMT_COUNTERVALUE_ITEM* pItems = m_array_buffer.empty()
+        ? nullptr
+        : reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM*>(m_array_buffer.data());
+
+    PDH_STATUS status = PdhGetFormattedCounterArray(counter, PDH_FMT_DOUBLE, &dwBufferSize, &dwItemCount, pItems);
+    if (status == PDH_MORE_DATA)
+    {
+        m_array_buffer.resize(dwBufferSize);
+        pItems = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM*>(m_array_buffer.data());
+        status = PdhGetFormattedCounterArray(counter, PDH_FMT_DOUBLE, &dwBufferSize, &dwItemCount, pItems);
     }
 
-    return true;
+    if (status != ERROR_SUCCESS || pItems == nullptr)
+        return false;
+
+    values.reserve(dwItemCount);
+    for (DWORD i = 0; i < dwItemCount; i++)
+    {
+        if (pItems[i].szName == nullptr)
+            continue;
+        if (pItems[i].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA &&
+            pItems[i].FmtValue.CStatus != PDH_CSTATUS_NEW_DATA)
+            continue;
+        CounterValueItem value_item;
+        value_item.name = pItems[i].szName;
+        value_item.value = pItems[i].FmtValue.doubleValue;
+        values.push_back(std::move(value_item));
+    }
+
+    return !values.empty();
 }

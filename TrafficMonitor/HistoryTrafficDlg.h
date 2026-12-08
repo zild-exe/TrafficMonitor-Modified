@@ -1,9 +1,10 @@
-﻿#pragma once
+#pragma once
 #include "afxcmn.h"
 #include "Common.h"
 #include "HistoryTrafficListDlg.h"
 #include "HistoryTrafficCalendarDlg.h"
 #include "BaseDialog.h"
+#include "CTabCtrlEx.h"
 
 // CHistoryTrafficDlg 对话框
 
@@ -27,7 +28,7 @@ public:
 protected:
     deque<HistoryTraffic>& m_history_traffics;
 
-    CTabCtrl m_tab;
+    CTabCtrlEx m_tab;
     int m_tab_selected;
 
 protected:

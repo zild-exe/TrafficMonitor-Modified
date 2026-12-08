@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 
 // CMFCColorDialogEx
@@ -18,6 +18,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 
 	virtual BOOL OnInitDialog();
+	afx_msg void OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDIS);
 
 };
 

@@ -1,4 +1,4 @@
-﻿// BaseDialog.cpp : 实现文件
+// BaseDialog.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -7,6 +7,7 @@
 #include "IniHelper.h"
 #include "TrafficMonitor.h"
 #include "TrafficMonitorDlg.h"
+#include <algorithm>
 
 // CBaseDialog 对话框
 std::map<CString, HWND> CBaseDialog::m_unique_hwnd;
@@ -31,9 +32,14 @@ void CBaseDialog::SetBackgroundColor(COLORREF color, BOOL bRepaint)
         m_brBkgr.DeleteObject();
     }
 
-    if (color != (COLORREF)-1)
+    m_custom_bg_color = (color != (COLORREF)-1);
+    if (m_custom_bg_color)
     {
         m_brBkgr.CreateSolidBrush(color);
+    }
+    else
+    {
+        m_brBkgr.CreateSolidBrush(ModernUI::GetPalette().bg_window);
     }
 
     if (bRepaint && GetSafeHwnd() != NULL)
@@ -284,6 +290,67 @@ void CBaseDialog::IterateControls(std::function<void(CWnd*)> func)
     IterateControls(this, func);
 }
 
+void CBaseDialog::RefreshCardLayout()
+{
+    if (m_hot_card_info_idx != -1)
+    {
+        m_hot_card_info_idx = -1;
+        ModernUI::HideCategoryInfoTip();
+    }
+    if (GetSafeHwnd() != NULL)
+        ModernUI::CollectVisibleGroupBoxes(m_hWnd, m_group_cards, static_cast<HFONT>(m_section_font.GetSafeHandle()));
+}
+
+void CBaseDialog::ApplyModernTheme(BOOL bRepaint)
+{
+    if (GetSafeHwnd() == NULL)
+        return;
+
+    const auto& pal = ModernUI::GetPalette();
+    if (!m_custom_bg_color)
+    {
+        if (m_brBkgr.GetSafeHandle() != NULL)
+            m_brBkgr.DeleteObject();
+        m_brBkgr.CreateSolidBrush(pal.bg_window);
+    }
+    if (m_brCard.GetSafeHandle() != NULL)
+        m_brCard.DeleteObject();
+    m_brCard.CreateSolidBrush(pal.bg_card);
+
+    if (m_brControl.GetSafeHandle() != NULL)
+        m_brControl.DeleteObject();
+    m_brControl.CreateSolidBrush(pal.bg_control);
+
+    ModernUI::ApplyWindowTheme(m_hWnd, (GetStyle() & WS_CHILD) == 0);
+    ModernUI::StyleDialogControls(m_hWnd, m_dpi);
+    RefreshCardLayout();
+
+    if (bRepaint)
+    {
+        RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+    }
+}
+
+static BOOL CALLBACK ThemeChildDialogsProc(HWND hChild, LPARAM)
+{
+    CWnd* pChild = CWnd::FromHandlePermanent(hChild);
+    if (pChild != nullptr)
+    {
+        if (CBaseDialog* pDlg = dynamic_cast<CBaseDialog*>(pChild))
+        {
+            pDlg->ApplyModernTheme(TRUE);
+        }
+        else
+        {
+            wchar_t cls[64]{};
+            ::GetClassNameW(hChild, cls, 64);
+            if (_wcsicmp(cls, WC_TABCONTROLW) == 0)
+                ::InvalidateRect(hChild, nullptr, FALSE);
+        }
+    }
+    return TRUE;
+}
+
 void CBaseDialog::DoDataExchange(CDataExchange* pDX)
 {
     CDialog::DoDataExchange(pDX);
@@ -294,8 +361,16 @@ BEGIN_MESSAGE_MAP(CBaseDialog, CDialog)
     ON_WM_DESTROY()
     ON_WM_GETMINMAXINFO()
     ON_WM_SIZE()
+    ON_WM_SHOWWINDOW()
     ON_WM_ERASEBKGND()
     ON_WM_CTLCOLOR()
+    ON_WM_DRAWITEM()
+    ON_WM_MEASUREITEM()
+    ON_WM_SETTINGCHANGE()
+    ON_MESSAGE(WM_DWMCOLORIZATIONCOLORCHANGED, &CBaseDialog::OnDwmColorizationChanged)
+    ON_WM_MOUSEMOVE()
+    ON_MESSAGE(WM_MOUSELEAVE, &CBaseDialog::OnMouseLeave)
+    ON_WM_ACTIVATE()
 END_MESSAGE_MAP()
 
 
@@ -320,20 +395,30 @@ BOOL CBaseDialog::OnInitDialog()
         m_dpi = dpi_x;
 
     font_info.Create(m_dlg_font, m_dpi);
+    if (m_section_font.GetSafeHandle() != NULL)
+        m_section_font.DeleteObject();
+    LOGFONTW lf{};
+    if (m_dlg_font.GetLogFont(&lf))
+    {
+        lf.lfWeight = FW_SEMIBOLD;
+        m_section_font.CreateFontIndirectW(&lf);
+    }
 
     //获取初始时窗口的大小
     if (m_min_size.cx <= 0 || m_min_size.cy <= 0)
     {
         CRect rect;
         GetWindowRect(rect);
-        m_min_size.cx = rect.Width() * 96 / theApp.GetDpi();
-        m_min_size.cy = rect.Height() * 96 / theApp.GetDpi();
+        int base_dpi = (m_dpi > 0) ? m_dpi : theApp.GetDpi();
+        m_min_size.cx = rect.Width() * 96 / base_dpi;
+        m_min_size.cy = rect.Height() * 96 / base_dpi;
     }
 
     //载入设置
     LoadConfig();
 
-    SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);       //取消置顶
+    ModifyStyleEx(WS_EX_TOPMOST, 0);
+    SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);       //取消置顶
 
     //处理对话框中的文本翻译 
     IterateControls([&](CWnd* pWnd) {
@@ -346,6 +431,7 @@ BOOL CBaseDialog::OnInitDialog()
         UINT id = pWnd->GetDlgCtrlID();
         if (str.Left(4) == _T("TXT_"))
         {
+            ModernUI::RegisterGroupBoxTag(pWnd->GetSafeHwnd(), m_nDialogID, str.GetString());
             //设置控件文本
             const std::wstring& str_translated = theApp.m_str_table.LoadText(str.GetString());
             if (!str_translated.empty())
@@ -378,8 +464,14 @@ BOOL CBaseDialog::OnInitDialog()
     //初始化窗口大小
     if (m_window_size.cx > 0 && m_window_size.cy > 0)
     {
-        SetWindowPos(nullptr, 0, 0, m_window_size.cx, m_window_size.cy, SWP_NOZORDER | SWP_NOMOVE);
+        int min_w = DPI(m_min_size.cx);
+        int min_h = DPI(m_min_size.cy);
+        int target_w = (m_min_size.cx > 0) ? (std::max)(static_cast<int>(m_window_size.cx), min_w) : m_window_size.cx;
+        int target_h = (m_min_size.cy > 0) ? (std::max)(static_cast<int>(m_window_size.cy), min_h) : m_window_size.cy;
+        SetWindowPos(nullptr, 0, 0, target_w, target_h, SWP_NOZORDER | SWP_NOMOVE);
     }
+
+    ApplyModernTheme(FALSE);
 
     return TRUE;  // return TRUE unless you set the focus to a control
                   // 异常: OCX 属性页应返回 FALSE
@@ -388,6 +480,11 @@ BOOL CBaseDialog::OnInitDialog()
 
 void CBaseDialog::OnDestroy()
 {
+    if (m_hot_card_info_idx != -1)
+    {
+        m_hot_card_info_idx = -1;
+        ModernUI::HideCategoryInfoTip();
+    }
     CDialog::OnDestroy();
 
     // TODO: 在此处添加消息处理程序代码
@@ -426,7 +523,28 @@ void CBaseDialog::OnSize(UINT nType, int cx, int cy)
         m_window_size.cx = rect.Width();
         m_window_size.cy = rect.Height();
     }
+    if (nType != SIZE_MINIMIZED)
+    {
+        RefreshCardLayout();
+        if (!m_group_cards.empty())
+            Invalidate(TRUE);
+    }
 
+}
+
+void CBaseDialog::OnShowWindow(BOOL bShow, UINT nStatus)
+{
+    CDialog::OnShowWindow(bShow, nStatus);
+    if (bShow)
+    {
+        RefreshCardLayout();
+        Invalidate(TRUE);
+    }
+    else if (m_hot_card_info_idx != -1)
+    {
+        m_hot_card_info_idx = -1;
+        ModernUI::HideCategoryInfoTip();
+    }
 }
 
 
@@ -445,12 +563,19 @@ INT_PTR CBaseDialog::DoModal()
 
 BOOL CBaseDialog::OnEraseBkgnd(CDC* pDC)
 {
-    // 修改窗口背景（CDialogEx）
+    ASSERT_VALID(pDC);
+    CRect rectClient;
+    GetClientRect(rectClient);
+
+    if (!m_custom_bg_color)
+    {
+        ModernUI::PaintDialogBackground(m_hWnd, pDC, rectClient, m_group_cards,
+            static_cast<HFONT>(m_section_font.GetSafeHandle()), m_dpi, m_hot_card_info_idx);
+        return TRUE;
+    }
+
     if (m_brBkgr.GetSafeHandle() != NULL)
     {
-        ASSERT_VALID(pDC);
-        CRect rectClient;
-        GetClientRect(rectClient);
         pDC->FillRect(rectClient, &m_brBkgr);
         return TRUE;
     }
@@ -460,6 +585,52 @@ BOOL CBaseDialog::OnEraseBkgnd(CDC* pDC)
 
 HBRUSH CBaseDialog::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 {
+    if (!m_custom_bg_color && pWnd != nullptr)
+    {
+        const auto& pal = ModernUI::GetPalette();
+        if (nCtlColor == CTLCOLOR_EDIT)
+        {
+            pDC->SetTextColor(pWnd->IsWindowEnabled() ? pal.text_primary : pal.text_disabled);
+            pDC->SetBkColor(pal.bg_control);
+            if (m_brControl.GetSafeHandle() != NULL)
+                return (HBRUSH)m_brControl.GetSafeHandle();
+        }
+        else if (nCtlColor == CTLCOLOR_LISTBOX)
+        {
+            pDC->SetTextColor(pWnd->IsWindowEnabled() ? pal.text_primary : pal.text_disabled);
+            pDC->SetBkColor(pal.bg_card);
+            if (m_brCard.GetSafeHandle() != NULL)
+                return (HBRUSH)m_brCard.GetSafeHandle();
+        }
+        else if (nCtlColor == CTLCOLOR_STATIC)
+        {
+            wchar_t szClass[64]{};
+            ::GetClassNameW(pWnd->GetSafeHwnd(), szClass, 64);
+            if (_wcsicmp(szClass, L"Edit") == 0)
+            {
+                pDC->SetTextColor(pWnd->IsWindowEnabled() ? pal.text_primary : pal.text_disabled);
+                pDC->SetBkColor(pal.bg_control);
+                if (m_brControl.GetSafeHandle() != NULL)
+                    return (HBRUSH)m_brControl.GetSafeHandle();
+            }
+            else if (_wcsicmp(szClass, L"Button") == 0 ||
+                     _wcsicmp(szClass, L"Static") == 0 ||
+                     _wcsicmp(szClass, L"msctls_trackbar32") == 0 ||
+                     _wcsicmp(szClass, L"SysLink") == 0)
+            {
+                bool insideCard = ModernUI::IsControlInsideCard(m_hWnd, pWnd->GetSafeHwnd(), m_group_cards);
+                COLORREF bg = insideCard ? pal.bg_card : pal.bg_window;
+                pDC->SetBkMode(TRANSPARENT);
+                pDC->SetBkColor(bg);
+                pDC->SetTextColor(pWnd->IsWindowEnabled() ? pal.text_primary : pal.text_disabled);
+                if (insideCard && m_brCard.GetSafeHandle() != NULL)
+                    return (HBRUSH)m_brCard.GetSafeHandle();
+                if (m_brBkgr.GetSafeHandle() != NULL)
+                    return (HBRUSH)m_brBkgr.GetSafeHandle();
+            }
+        }
+    }
+
     // 修改窗口背景（CDialogEx）
     if (m_brBkgr.GetSafeHandle() != NULL)
     {
@@ -493,4 +664,131 @@ HBRUSH CBaseDialog::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
     }
 
     return CDialog::OnCtlColor(pDC, pWnd, nCtlColor);
+}
+
+void CBaseDialog::OnMouseMove(UINT nFlags, CPoint point)
+{
+    if (!m_custom_bg_color && !m_group_cards.empty())
+    {
+        if (!m_tracking_mouse_leave)
+        {
+            TRACKMOUSEEVENT tme{};
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = m_hWnd;
+            if (TrackMouseEvent(&tme))
+                m_tracking_mouse_leave = true;
+        }
+
+        int hitIdx = -1;
+        const int hitPad = DPI(3);
+        for (size_t i = 0; i < m_group_cards.size(); ++i)
+        {
+            if (m_group_cards[i].info_icon_rect.IsRectEmpty())
+                continue;
+            CRect rcHit = m_group_cards[i].info_icon_rect;
+            rcHit.InflateRect(hitPad, hitPad);
+            if (rcHit.PtInRect(point))
+            {
+                hitIdx = static_cast<int>(i);
+                break;
+            }
+        }
+
+        if (hitIdx != m_hot_card_info_idx)
+        {
+            const int prevIdx = m_hot_card_info_idx;
+            m_hot_card_info_idx = hitIdx;
+            if (prevIdx >= 0 && prevIdx < static_cast<int>(m_group_cards.size()))
+            {
+                CRect rcInv = m_group_cards[prevIdx].info_icon_rect;
+                rcInv.InflateRect(2, 2);
+                InvalidateRect(&rcInv, TRUE);
+            }
+            if (m_hot_card_info_idx >= 0)
+            {
+                CRect rcInv = m_group_cards[m_hot_card_info_idx].info_icon_rect;
+                rcInv.InflateRect(2, 2);
+                InvalidateRect(&rcInv, TRUE);
+                ModernUI::ShowCategoryInfoTip(m_hWnd,
+                    m_group_cards[m_hot_card_info_idx].info_icon_rect,
+                    m_group_cards[m_hot_card_info_idx].info_text,
+                    m_dpi);
+            }
+            else
+            {
+                ModernUI::HideCategoryInfoTip();
+            }
+        }
+    }
+    CDialog::OnMouseMove(nFlags, point);
+}
+
+LRESULT CBaseDialog::OnMouseLeave(WPARAM, LPARAM)
+{
+    m_tracking_mouse_leave = false;
+    if (m_hot_card_info_idx != -1)
+    {
+        const int prevIdx = m_hot_card_info_idx;
+        m_hot_card_info_idx = -1;
+        if (prevIdx >= 0 && prevIdx < static_cast<int>(m_group_cards.size()))
+        {
+            CRect rcInv = m_group_cards[prevIdx].info_icon_rect;
+            rcInv.InflateRect(2, 2);
+            InvalidateRect(&rcInv, TRUE);
+        }
+        ModernUI::HideCategoryInfoTip();
+    }
+    return 0;
+}
+
+void CBaseDialog::OnActivate(UINT nState, CWnd* pWndOther, BOOL bMinimized)
+{
+    CDialog::OnActivate(nState, pWndOther, bMinimized);
+    if (nState == WA_INACTIVE && m_hot_card_info_idx != -1)
+    {
+        m_hot_card_info_idx = -1;
+        ModernUI::HideCategoryInfoTip();
+        Invalidate(TRUE);
+    }
+}
+
+void CBaseDialog::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruct)
+{
+    if (lpDrawItemStruct != nullptr && lpDrawItemStruct->CtlType == ODT_COMBOBOX)
+    {
+        ModernUI::DrawModernComboItem(lpDrawItemStruct);
+        return;
+    }
+    CDialog::OnDrawItem(nIDCtl, lpDrawItemStruct);
+}
+
+void CBaseDialog::OnMeasureItem(int nIDCtl, LPMEASUREITEMSTRUCT lpMeasureItemStruct)
+{
+    if (lpMeasureItemStruct != nullptr && lpMeasureItemStruct->CtlType == ODT_COMBOBOX)
+    {
+        int dpi = (m_dpi > 0) ? m_dpi : theApp.GetDpi();
+        lpMeasureItemStruct->itemHeight = ModernUI::ScaleDPI(16, dpi);
+        return;
+    }
+    CDialog::OnMeasureItem(nIDCtl, lpMeasureItemStruct);
+}
+
+void CBaseDialog::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
+{
+    CDialog::OnSettingChange(uFlags, lpszSection);
+    if (lpszSection != nullptr && _wcsicmp(lpszSection, L"ImmersiveColorSet") == 0)
+    {
+        ModernUI::RefreshThemeCache();
+        ApplyModernTheme(TRUE);
+        ::EnumChildWindows(m_hWnd, ThemeChildDialogsProc, 0);
+    }
+}
+
+LRESULT CBaseDialog::OnDwmColorizationChanged(WPARAM, LPARAM)
+{
+    ModernUI::RefreshThemeCache();
+    ApplyModernTheme(TRUE);
+    ::EnumChildWindows(m_hWnd, ThemeChildDialogsProc, 0);
+    return 0;
 }

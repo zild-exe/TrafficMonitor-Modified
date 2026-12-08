@@ -1,4 +1,4 @@
-﻿
+
 // TrafficMonitor.cpp : 定义应用程序的类行为。
 //
 
@@ -14,6 +14,7 @@
 #include "WindowsSettingHelper.h"
 #include "SkinManager.h"
 #include "SettingsHelper.h"
+#include "ModernUIHelper.h"
 #ifndef DISABLE_WINDOWS_WEB_EXPERIENCE_DETECTOR
 #include "winrt/base.h"
 #endif
@@ -90,6 +91,8 @@ void CTrafficMonitorApp::LoadConfig()
     std::vector<std::wstring> connections_hide;
     ini.GetStringList(L"general", L"connections_hide", connections_hide, std::vector<std::wstring>{});
     m_general_data.connections_hide.FromVector(connections_hide);
+    m_general_data.ui_dark_mode = ini.GetBool(L"general", L"ui_dark_mode", false);
+    ModernUI::RefreshThemeCache();
 
     //Windows10颜色模式设置
     bool is_windows10_light_theme = CWindowsSettingHelper::IsWindows10LightTheme();
@@ -250,10 +253,7 @@ void CTrafficMonitorApp::LoadConfig()
     m_taskbar_data.taskbar_left_space_win11 = ini.GetInt(L"task_bar", L"taskbar_left_space_win11", 160);
     m_taskbar_data.taskbar_right_space_win11 = ini.GetInt(L"task_bar", L"taskbar_right_space_win11", 280);
 
-    if (m_win_version.IsWindows10OrLater())     //只有Win10才支持自动适应系统深色/浅色主题
-        m_taskbar_data.auto_adapt_light_theme = ini.GetBool(L"task_bar", L"auto_adapt_light_theme", false);
-    else
-        m_taskbar_data.auto_adapt_light_theme = false;
+    m_taskbar_data.auto_adapt_light_theme = false;
     m_taskbar_data.dark_default_style = ini.GetInt(L"task_bar", L"dark_default_style", 0);
     m_taskbar_data.light_default_style = ini.GetInt(L"task_bar", L"light_default_style", TASKBAR_DEFAULT_LIGHT_STYLE_INDEX);
 
@@ -312,6 +312,7 @@ void CTrafficMonitorApp::SaveConfig()
     ini.WriteString(L"general", L"cpu_core_name", m_general_data.cpu_core_name);
     ini.WriteInt(L"general", L"hardware_monitor_item", m_general_data.hardware_monitor_item);
     ini.WriteStringList(L"general", L"connections_hide", m_general_data.connections_hide.ToVector());
+    ini.WriteBool(L"general", L"ui_dark_mode", m_general_data.ui_dark_mode);
 
     //主窗口设置
     ini.WriteInt(L"config", L"transparency", m_cfg_data.m_transparency);
@@ -415,7 +416,7 @@ void CTrafficMonitorApp::SaveConfig()
     ini.WriteInt(L"task_bar", L"taskbar_left_space_win11", m_taskbar_data.taskbar_left_space_win11);
     ini.WriteInt(L"task_bar", L"taskbar_right_space_win11", m_taskbar_data.taskbar_right_space_win11);
 
-    ini.WriteBool(L"task_bar", L"auto_adapt_light_theme", m_taskbar_data.auto_adapt_light_theme);
+    ini.WriteBool(L"task_bar", L"auto_adapt_light_theme", false);
     ini.WriteInt(L"task_bar", L"dark_default_style", m_taskbar_data.dark_default_style);
     ini.WriteInt(L"task_bar", L"light_default_style", m_taskbar_data.light_default_style);
     ini.WriteBool(L"task_bar", L"auto_set_background_color", m_taskbar_data.auto_set_background_color);
@@ -643,53 +644,65 @@ UINT CTrafficMonitorApp::InitOpenHardwareMonitorLibThreadFunc(LPVOID lpParam)
     return 0;
 }
 
-bool  CTrafficMonitorApp::SetAutoRun(bool auto_run)
+static const wchar_t* kStartupApprovedRunSubKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+
+static void SetStartupApprovedState(bool enabled)
 {
-    //不含温度监控的版本使用添加注册表项的方式实现开机自启动
-#ifdef WITHOUT_TEMPERATURE
+    CRegKey approvedKey;
+    if (approvedKey.Create(HKEY_CURRENT_USER, kStartupApprovedRunSubKey) == ERROR_SUCCESS)
+    {
+        BYTE data[12]{};
+        data[0] = enabled ? 0x02 : 0x03;
+        approvedKey.SetBinaryValue(APP_NAME, data, sizeof(data));
+    }
+}
+
+static bool IsStartupApprovedEnabled()
+{
+    CRegKey approvedKey;
+    if (approvedKey.Open(HKEY_CURRENT_USER, kStartupApprovedRunSubKey, KEY_READ) == ERROR_SUCCESS)
+    {
+        BYTE data[12]{};
+        ULONG bytes = sizeof(data);
+        if (approvedKey.QueryBinaryValue(APP_NAME, data, &bytes) == ERROR_SUCCESS && bytes >= 1)
+            return (data[0] != 0x03);
+    }
+    return true;
+}
+
+bool CTrafficMonitorApp::SetAutoRun(bool auto_run)
+{
+    // Use HKCU Run + StartupApproved\Run in all builds so AsInvoker Traffic Monitor integrates directly with Windows 11 Startup apps.
     return SetAutoRunByRegistry(auto_run);
-#else
-    //包含温度监控的版本使用任务计划的方式实现开机自启动
-    return SetAutoRunByTaskScheduler(auto_run);
-#endif
 }
 
 bool CTrafficMonitorApp::GetAutoRun(wstring* auto_run_path)
 {
     if (auto_run_path != nullptr)
         auto_run_path->clear();
-    //不含温度监控的版本使用添加注册表项的方式实现开机自启动
-#ifdef WITHOUT_TEMPERATURE
     CRegKey key;
-    if (key.Open(HKEY_CURRENT_USER, _T("Software\\Microsoft\\Windows\\CurrentVersion\\Run")) != ERROR_SUCCESS)
+    if (key.Open(HKEY_CURRENT_USER, _T("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), KEY_READ) == ERROR_SUCCESS)
     {
-        //打开注册表“Software\\Microsoft\\Windows\\CurrentVersion\\Run”失败，则返回false
-        return false;
-    }
-    wchar_t buff[256];
-    ULONG size{ 256 };
-    if (key.QueryStringValue(APP_NAME, buff, &size) == ERROR_SUCCESS)       //如果找到了“TrafficMonitor”键
-    {
-        if (auto_run_path != nullptr)
+        wchar_t buff[512]{};
+        ULONG size{ _countof(buff) };
+        if (key.QueryStringValue(APP_NAME, buff, &size) == ERROR_SUCCESS)
         {
-            //保存路径
-            *auto_run_path = buff;
-            //去掉前后的引号
-            if (auto_run_path->front() == L'\"')
-                *auto_run_path = auto_run_path->substr(1);
-            if (auto_run_path->back() = L'\"')
-                auto_run_path->pop_back();
+            if (auto_run_path != nullptr)
+            {
+                *auto_run_path = buff;
+                if (!auto_run_path->empty() && auto_run_path->front() == L'\"')
+                    *auto_run_path = auto_run_path->substr(1);
+                if (!auto_run_path->empty() && auto_run_path->back() == L'\"')
+                    auto_run_path->pop_back();
+            }
+            return (m_module_path_reg == buff) && IsStartupApprovedEnabled();
         }
-        return (m_module_path_reg == buff); //如果“TrafficMonitor”的值是当前程序的路径，就返回true，否则返回false
     }
-    else
-    {
-        return false;       //没有找到“TrafficMonitor”键，返回false
-    }
-#else
-    //包含温度监控的版本使用任务计划的方式实现开机自启动
-    return is_auto_start_task_active_for_this_user(auto_run_path);
+#ifndef WITHOUT_TEMPERATURE
+    if (is_auto_start_task_active_for_this_user(auto_run_path))
+        return true;
 #endif
+    return false;
 }
 
 bool CTrafficMonitorApp::SetAutoRunByRegistry(bool auto_run)
@@ -711,21 +724,43 @@ bool CTrafficMonitorApp::SetAutoRunByRegistry(bool auto_run)
             AfxMessageBox(CCommon::LoadText(IDS_AUTORUN_FAILED_NO_ACCESS), MB_OK | MB_ICONWARNING);
             return false;
         }
+        SetStartupApprovedState(true);
     }
-    else        //删除注册表项
+    else
     {
-        //删除前先检查注册表项是否存在，如果不存在，则直接返回
-        wchar_t buff[256];
-        ULONG size{ 256 };
-        if (key.QueryStringValue(APP_NAME, buff, &size) != ERROR_SUCCESS)
+        // Keep the Run key registered with StartupApproved=0x03 (Disabled) so Traffic Monitor remains manageable in Windows 11 Startup apps.
+        delete_auto_start_task_for_this_user();
+        if (key.SetStringValue(APP_NAME, m_module_path_reg.c_str()) != ERROR_SUCCESS)
             return false;
-        if (key.DeleteValue(APP_NAME) != ERROR_SUCCESS)
-        {
-            AfxMessageBox(CCommon::LoadText(IDS_AUTORUN_DELETE_FAILED), MB_OK | MB_ICONWARNING);
-            return false;
-        }
+        SetStartupApprovedState(false);
     }
     return true;
+}
+
+void CTrafficMonitorApp::EnsureStartupAppsRegistered()
+{
+#ifndef WITHOUT_TEMPERATURE
+    std::wstring task_path;
+    if (is_auto_start_task_active_for_this_user(&task_path))
+    {
+        if (_wcsicmp(task_path.c_str(), m_module_path.c_str()) == 0)
+        {
+            SetAutoRunByRegistry(true);
+            return;
+        }
+    }
+#endif
+    CRegKey key;
+    if (key.Open(HKEY_CURRENT_USER, _T("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), KEY_READ | KEY_WRITE) == ERROR_SUCCESS)
+    {
+        wchar_t buff[512]{};
+        ULONG size{ _countof(buff) };
+        if (key.QueryStringValue(APP_NAME, buff, &size) != ERROR_SUCCESS)
+        {
+            if (key.SetStringValue(APP_NAME, m_module_path_reg.c_str()) == ERROR_SUCCESS)
+                SetStartupApprovedState(false);
+        }
+    }
 }
 
 bool CTrafficMonitorApp::SetAutoRunByTaskScheduler(bool auto_run)
@@ -737,6 +772,14 @@ bool CTrafficMonitorApp::SetAutoRunByTaskScheduler(bool auto_run)
         SetAutoRunByRegistry(false);
 
         succeed = create_auto_start_task_for_this_user(true);
+        if (!succeed)
+            succeed = create_auto_start_task_for_this_user(false);
+        if (!succeed)
+            succeed = SetAutoRunByRegistry(true);
+    }
+    else
+    {
+        SetAutoRunByRegistry(false);
     }
     return succeed;
 }
@@ -1045,6 +1088,8 @@ BOOL CTrafficMonitorApp::InitInstance()
 
     // 激活“Windows Native”视觉管理器，以便在 MFC 控件中启用主题
     CMFCVisualManager::SetDefaultManager(RUNTIME_CLASS(CMFCVisualManagerWindows));
+    ModernUI::EnableDarkModeForApp();
+    EnsureStartupAppsRegistered();
 
     // 标准初始化
     // 如果未使用这些功能并希望减小

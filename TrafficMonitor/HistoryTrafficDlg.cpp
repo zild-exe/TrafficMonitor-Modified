@@ -1,4 +1,4 @@
-﻿// HistoryTrafficDlg.cpp : 实现文件
+// HistoryTrafficDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -37,12 +37,10 @@ void CHistoryTrafficDlg::SetTabWndSize()
 {
     CRect rect;
     m_tab.GetClientRect(rect);
-    CRect rcTabItem;
-    m_tab.GetItemRect(0, rcTabItem);
-    rect.top += rcTabItem.Height() + 4;
-    rect.left += 4;
-    rect.bottom -= 4;
-    rect.right -= 4;
+    rect.top += m_tab.GetHeaderHeight() + theApp.DPI(4);
+    rect.left += theApp.DPI(4);
+    rect.bottom -= theApp.DPI(4);
+    rect.right -= theApp.DPI(4);
     m_tab1_dlg.MoveWindow(&rect);
     m_tab2_dlg.MoveWindow(&rect);
 }
