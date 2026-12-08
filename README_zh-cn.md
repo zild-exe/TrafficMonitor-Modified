@@ -2,8 +2,8 @@
 
 [![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 [![LICENSE](https://img.shields.io/badge/license-Anti%20996-blue.svg?style=flat-square)](https://github.com/996icu/996.ICU/blob/master/LICENSE)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/zhongyang219/TrafficMonitor/main.yml?branch=master&label=Release%20CI&logo=github&style=flat-square)](https://github.com/zhongyang219/TrafficMonitor/actions?query=workflow:"Release+CI")
-[![GitHub release](https://img.shields.io/github/release/zhongyang219/TrafficMonitor.svg?style=flat-square)](https://github.com/zhongyang219/TrafficMonitor/releases/latest)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/zild-exe/TrafficMonitor-Modified/main.yml?branch=my-changes&label=Release%20CI&logo=github&style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/actions?query=workflow:"Release+CI")
+[![GitHub release](https://img.shields.io/github/release/zild-exe/TrafficMonitor-Modified.svg?style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/releases/latest)
 
 <a href="https://hellogithub.com/repository/5ef48af2b2794d4798b17d6539ec7305" target="_blank"><img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=5ef48af2b2794d4798b17d6539ec7305&claim_uid=CeVqou2T1dIvfQP" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 
@@ -13,7 +13,7 @@ Traffic Monitor是一款用于Windows平台的网速监控悬浮窗软件，可�
 
 # 相关链接：
 
-请[点击此处](https://github.com/zhongyang219/TrafficMonitor/releases/latest)下载TrafficMonitor的最新版本。
+请[点击此处](https://github.com/zild-exe/TrafficMonitor-Modified/releases/latest)下载TrafficMonitor的最新版本。
 
 备用链接：[百度网盘下载](https://pan.baidu.com/s/15PMt7s-ASpyDwtS__4cUhg) 提取码：`ou0m`
 
@@ -21,7 +21,7 @@ Traffic Monitor是一款用于Windows平台的网速监控悬浮窗软件，可�
 
 如果遇到问题，请[点击此处](./Help.md)查看常见问题。
 
-你也可以[点击此处](https://github.com/zhongyang219/TrafficMonitor/actions?query=workflow:"Release+CI")下载TrafficMonitor的预发行构建版本。
+你也可以[点击此处](https://github.com/zild-exe/TrafficMonitor-Modified/actions?query=workflow:"Release+CI")下载TrafficMonitor的预发行构建版本。
 
 从1.80版本开始，TrafficMonitor加入了温度监控功能，如果你不需要温度监控功能，并且在使用1.80以上版本中遇到了问题，建议下载不含温度监控的版本（Lite版本）。（在Release页面找到文件名包含`Lite`的版本。）
 
