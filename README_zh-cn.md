@@ -75,34 +75,16 @@ TrafficMonitor提供了标准版和Lite版两种版本可用。标准版包含�
       展示带自定义皮肤的桌面悬浮窗与现代深色右键菜单，可快速切换网络连接、打开连接详情、历史流量统计、显示设置、任务管理器、插件管理与选项设置。
     </td>
     <td align="center">
-      <img src="./Screenshots/en_us/main.png" alt="Floating Window and Right-Click Menu" width="320" />
+      <img src="./Screenshots/en_us/main_menu_dark.png" alt="Floating Window and Right-Click Menu" width="320" />
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <strong>任务栏窗口</strong><br><br>
+      <strong>任务栏窗口（默认）</strong><br><br>
       嵌入 Windows 任务栏显示上下行网速、RAM、CPU、SSD、GPU 占用率与温度，支持分项配色与平滑的 DirectWrite-only 渲染。
     </td>
     <td align="center">
-      <img src="./Screenshots/en_us/taskbar.png" alt="Taskbar Widget" width="520" />
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>多彩皮肤</strong><br><br>
-      支持为悬浮窗更换多种自定义皮肤。
-    </td>
-    <td align="center">
-      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>更换皮肤</strong><br><br>
-      浏览并预览已安装皮肤，打开皮肤目录，或开启浅色/深色模式自动切换皮肤。
-    </td>
-    <td align="center">
-      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
+      <img src="./Screenshots/en_us/taskbar_default.png" alt="Taskbar Widget (Default)" width="520" />
     </td>
   </tr>
   <tr>
@@ -157,6 +139,24 @@ TrafficMonitor提供了标准版和Lite版两种版本可用。标准版包含�
     </td>
     <td align="center">
       <img src="./Screenshots/en_us/option_general.png" alt="Option Settings - General" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>多彩皮肤</strong><br><br>
+      支持为悬浮窗更换多种自定义皮肤。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>更换皮肤</strong><br><br>
+      浏览并预览已安装皮肤，打开皮肤目录，或开启浅色/深色模式自动切换皮肤。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
     </td>
   </tr>
 </table>

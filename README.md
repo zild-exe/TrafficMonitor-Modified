@@ -76,34 +76,16 @@ See below for the functions comparison of the two versions.
       Shows the floating desktop window with a custom skin alongside the modern dark context menu for switching network connections, opening Connection Details, Historical Traffic Statistics, Display Settings, Task Manager, Plugin Manager, and Options.
     </td>
     <td align="center">
-      <img src="./Screenshots/en_us/main.png" alt="Floating Window and Right-Click Menu" width="320" />
+      <img src="./Screenshots/en_us/main_menu_dark.png" alt="Floating Window and Right-Click Menu" width="320" />
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <strong>Taskbar Widget</strong><br><br>
+      <strong>Taskbar Widget (Default)</strong><br><br>
       Embedded directly inside the Windows taskbar, showing upload/download speeds, RAM, CPU, SSD, GPU usage, and temperatures with custom per-item colors and smooth DirectWrite-only rendering.
     </td>
     <td align="center">
-      <img src="./Screenshots/en_us/taskbar.png" alt="Taskbar Widget" width="520" />
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>Colorful Skins</strong><br><br>
-      Supports multiple customizable skins for the floating window.
-    </td>
-    <td align="center">
-      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>Change Skins</strong><br><br>
-      Browse and preview available skins, open the skins folder, or enable automatic Light/Dark skin switching.
-    </td>
-    <td align="center">
-      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
+      <img src="./Screenshots/en_us/taskbar_default.png" alt="Taskbar Widget (Default)" width="520" />
     </td>
   </tr>
   <tr>
@@ -158,6 +140,24 @@ See below for the functions comparison of the two versions.
     </td>
     <td align="center">
       <img src="./Screenshots/en_us/option_general.png" alt="Option Settings - General" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Colorful Skins</strong><br><br>
+      Supports multiple customizable skins for the floating window.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Change Skins</strong><br><br>
+      Browse and preview available skins, open the skins folder, or enable automatic Light/Dark skin switching.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
     </td>
   </tr>
 </table>
