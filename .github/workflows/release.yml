@@ -103,11 +103,35 @@ jobs:
           $zipPath = Join-Path $outDir "TrafficMonitor_${tag}_${{ matrix.name }}.zip"
           Compress-Archive -Path $appDir -DestinationPath $zipPath -Force
 
-      - name: Upload release zip artifact
+      - name: Build NSIS installer (${{ matrix.name }})
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) {
+            choco install nsis -y --no-progress
+          }
+          $appDir = Join-Path $env:RUNNER_TEMP "pkg_${{ matrix.name }}\TrafficMonitor"
+          $outExe = Join-Path (Resolve-Path "release-zips") "TrafficMonitor_${tag}_${{ matrix.name }}_Setup.exe"
+          $nsisArgs = @(
+            "/DAPP_VERSION=$tag",
+            "/DARCH_LABEL=${{ matrix.name }}",
+            "/DSRC_DIR=$appDir",
+            "/DOUT_FILE=$outExe"
+          )
+          if ("${{ matrix.is_lite }}" -ne "true") {
+            $nsisArgs += "/DFULL_BUILD=1"
+          }
+          & $nsis @nsisArgs "installer\TrafficMonitor.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload release archive and installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.name }}
-          path: release-zips/*.zip
+          path: |
+            release-zips/*.zip
+            release-zips/*_Setup.exe
           if-no-files-found: error
 
   release:
@@ -155,4 +179,6 @@ jobs:
           body: ${{ steps.notes.outputs.body }}
           generate_release_notes: ${{ steps.notes.outputs.body == '' }}
           target_commitish: ${{ github.sha }}
-          files: release-assets/*.zip
+          files: |
+            release-assets/*.zip
+            release-assets/*_Setup.exe
