@@ -19,6 +19,7 @@
 #include "winrt/base.h"
 #endif
 #include <gdiplus.h>
+#include <shlobj.h>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -68,12 +69,11 @@ void CTrafficMonitorApp::LoadConfig()
     CSettingsHelper ini;
 
     //常规设置
-    m_general_data.check_update_when_start = ini.GetBool(_T("general"), _T("check_update_when_start"), true);
+    m_general_data.check_update_when_start = ini.GetBool(_T("general"), _T("check_update_when_start"), false);
     //m_general_data.allow_skin_cover_font = ini.GetBool(_T("general"), _T("allow_skin_cover_font"), true);
     //m_general_data.allow_skin_cover_text = ini.GetBool(_T("general"), _T("allow_skin_cover_text"), true);
     m_general_data.show_all_interface = ini.GetBool(L"general", L"show_all_interface", false);
-    bool is_chinese_language{ m_str_table.IsSimplifiedChinese() };     //当前语言是否为简体中文
-    m_general_data.update_source = ini.GetInt(L"general", L"update_source", is_chinese_language ? 1 : 0);   //如果当前语言为简体，则默认更新源为Gitee，否则为GitHub
+    m_general_data.update_source = ini.GetInt(L"general", L"update_source", 0);
     //载入获取CPU利用率的方式，默认使用性能计数器获取
     m_general_data.cpu_usage_acquire_method = static_cast<GeneralSettingData::CpuUsageAcquireMethod>(ini.GetInt(L"general", L"cpu_usage_acquire_method", GeneralSettingData::CA_PDH));
     //Lite版获取CPU利用率的方式不能为“通过硬件监控”
@@ -85,13 +85,13 @@ void CTrafficMonitorApp::LoadConfig()
     m_general_data.monitor_time_span = ini.GetInt(L"general", L"monitor_time_span", 1000);
     if (m_general_data.monitor_time_span < MONITOR_TIME_SPAN_MIN || m_general_data.monitor_time_span > MONITOR_TIME_SPAN_MAX)
         m_general_data.monitor_time_span = 1000;
-    m_general_data.hard_disk_name = ini.GetString(L"general", L"hard_disk_name", L"");
-    m_general_data.cpu_core_name = ini.GetString(L"general", L"cpu_core_name", L"Core Average");
-    m_general_data.hardware_monitor_item = ini.GetInt(L"general", L"hardware_monitor_item", 0);
+    m_general_data.hard_disk_name = ini.GetString(L"general", L"hard_disk_name", L"_Total");
+    m_general_data.cpu_core_name = ini.GetString(L"general", L"cpu_core_name", L"Average Temperature");
+    m_general_data.hardware_monitor_item = ini.GetInt(L"general", L"hardware_monitor_item", 7);
     std::vector<std::wstring> connections_hide;
     ini.GetStringList(L"general", L"connections_hide", connections_hide, std::vector<std::wstring>{});
     m_general_data.connections_hide.FromVector(connections_hide);
-    m_general_data.ui_dark_mode = ini.GetBool(L"general", L"ui_dark_mode", false);
+    m_general_data.ui_dark_mode = ini.GetBool(L"general", L"ui_dark_mode", true);
     ModernUI::RefreshThemeCache();
 
     //Windows10颜色模式设置
@@ -108,12 +108,12 @@ void CTrafficMonitorApp::LoadConfig()
     m_general_data.show_notify_icon = ini.GetBool(_T("config"), _T("show_notify_icon"), true);
     m_cfg_data.m_show_more_info = ini.GetBool(_T("config"), _T("show_cpu_memory"), false);
     m_main_wnd_data.m_mouse_penetrate = ini.GetBool(_T("config"), _T("mouse_penetrate"), false);
-    m_cfg_data.m_show_task_bar_wnd = ini.GetBool(_T("config"), _T("show_task_bar_wnd"), false);
+    m_cfg_data.m_show_task_bar_wnd = ini.GetBool(_T("config"), _T("show_task_bar_wnd"), true);
     m_cfg_data.m_position_x = ini.GetInt(_T("config"), _T("position_x"), -1);
     m_cfg_data.m_position_y = ini.GetInt(_T("config"), _T("position_y"), -1);
     m_cfg_data.m_auto_select = ini.GetBool(_T("connection"), _T("auto_select"), true);
     m_cfg_data.m_select_all = ini.GetBool(_T("connection"), _T("select_all"), false);
-    m_cfg_data.m_hide_main_window = ini.GetBool(_T("config"), _T("hide_main_window"), false);
+    m_cfg_data.m_hide_main_window = ini.GetBool(_T("config"), _T("hide_main_window"), true);
     m_cfg_data.m_connection_name = CCommon::UnicodeToStr(ini.GetString(L"connection", L"connection_name", L"").c_str());
     m_cfg_data.m_skin_name = ini.GetString(_T("config"), _T("skin_selected"), _T(""));
     if (m_cfg_data.m_skin_name.substr(0, 8) == L".\\skins\\")       //如果读取到的皮肤名称前面有".\\skins\\"，则把它删除。（用于和前一个版本保持兼容性）
@@ -169,19 +169,20 @@ void CTrafficMonitorApp::LoadConfig()
     m_general_data.mainboard_temp_tip.tip_value = ini.GetInt(L"notify_tip", L"mainboard_temperature_tip_value", 80);
 
     //任务栏窗口设置
-    m_taskbar_data.back_color = ini.GetInt(_T("task_bar"), _T("task_bar_back_color"), m_taskbar_data.dft_back_color);
-    m_taskbar_data.transparent_color = ini.GetInt(_T("task_bar"), _T("transparent_color"), m_taskbar_data.dft_transparent_color);
+    m_taskbar_data.back_color = ini.GetInt(_T("task_bar"), _T("task_bar_back_color"), 1);
+    m_taskbar_data.transparent_color = ini.GetInt(_T("task_bar"), _T("transparent_color"), 1);
     if (m_taskbar_data.IsTaskbarTransparent()) //如果任务栏背景透明，则需要将颜色转换一下
     {
         CCommon::TransparentColorConvert(m_taskbar_data.back_color);
         CCommon::TransparentColorConvert(m_taskbar_data.transparent_color);
     }
-    m_taskbar_data.status_bar_color = ini.GetInt(_T("task_bar"), _T("status_bar_color"), m_taskbar_data.dft_status_bar_color);
+    m_taskbar_data.status_bar_color = ini.GetInt(_T("task_bar"), _T("status_bar_color"), 5921370);
     //m_taskbar_data.text_color = GetPrivateProfileInt(_T("task_bar"), _T("task_bar_text_color"), 0x00ffffffU, m_config_path.c_str());
-    ini.LoadTaskbarWndColors(_T("task_bar"), _T("task_bar_text_color"), m_taskbar_data.text_colors, m_taskbar_data.dft_text_colors);
-    m_taskbar_data.specify_each_item_color = ini.GetBool(L"task_bar", L"specify_each_item_color", false);
+    const wchar_t* const kDefaultTaskbarColors = L"16711872,16711872,16711872,16711872,255,255,16744448,16744448,5766999,5766999,33023,33023,33023,33023,16777215,16777215,16777215,16777215,65535,65535,16777215,16777215,16777215,16777215,16777215,16777215,16777215,16777215,16777215,16777215,16777215,16777215,";
+    ini.LoadTaskbarWndColors(_T("task_bar"), _T("task_bar_text_color"), m_taskbar_data.text_colors, kDefaultTaskbarColors);
+    m_taskbar_data.specify_each_item_color = ini.GetBool(L"task_bar", L"specify_each_item_color", true);
     //m_cfg_data.m_tbar_show_cpu_memory = ini.GetBool(_T("task_bar"), _T("task_bar_show_cpu_memory"), false);
-    m_taskbar_data.display_item.FromInt(ini.GetInt(L"task_bar", L"tbar_display_item", DisplayItemSet{ TDI_UP, TDI_DOWN }.ToInt()));
+    m_taskbar_data.display_item.FromInt(ini.GetInt(L"task_bar", L"tbar_display_item", 639));
     m_taskbar_data.show_taskbar_wnd_in_secondary_display = ini.GetBool(L"task_bar", L"show_taskbar_wnd_in_secondary_display", false);
     m_taskbar_data.secondary_display_index = ini.GetInt(L"task_bar", L"secondary_display_index", 0);
 
@@ -216,19 +217,41 @@ void CTrafficMonitorApp::LoadConfig()
     }
 
     FontInfo default_font;
-    default_font.name = m_str_table.GetLanguageInfo().default_font_name.c_str();
-    default_font.size = 9;
+    default_font.name = L"Arial";
+    default_font.size = 8;
+    default_font.bold = true;
     ini.LoadFontData(_T("task_bar"), m_taskbar_data.font, default_font);
+    if (ini.GetInt(_T("task_bar"), _T("font_style"), -1) < 0)
+        m_taskbar_data.font.bold = true;
 
     //载入显示文本设置
     ini.LoadDisplayStr(L"task_bar", m_taskbar_data.disp_str, false);
+    auto applyDispDefault = [&](DisplayItem item, const wchar_t* default_val) {
+        CommonDisplayItem cdi(item);
+        std::wstring val;
+        if (!ini.GetString(L"task_bar", cdi.GetItemIniKeyName(), val))
+            m_taskbar_data.disp_str.Get(item) = default_val;
+    };
+    applyDispDefault(TDI_UP, L"\u25B2");
+    applyDispDefault(TDI_DOWN, L"\u25BC");
+    applyDispDefault(TDI_CPU, L"CPU");
+    applyDispDefault(TDI_MEMORY, L"RAM");
+    applyDispDefault(TDI_GPU_USAGE, L"GPU");
+    applyDispDefault(TDI_CPU_TEMP, L"");
+    applyDispDefault(TDI_GPU_TEMP, L"");
+    applyDispDefault(TDI_HDD_TEMP, L"SSD");
+    applyDispDefault(TDI_MAIN_BOARD_TEMP, L"MBD: ");
+    applyDispDefault(TDI_HDD_USAGE, L"SSD");
+    applyDispDefault(TDI_TOTAL_SPEED, L"\u2191\u2193: ");
+    applyDispDefault(TDI_CPU_FREQ, L"CPU Freq: ");
+    applyDispDefault(TDI_TODAY_TRAFFIC, L"Total traffic: ");
     ini.LoadPluginDisplayStr(L"plugin_display_str_taskbar_window", m_taskbar_data.disp_str, false);
 
     m_taskbar_data.tbar_wnd_on_left = ini.GetBool(_T("task_bar"), _T("task_bar_wnd_on_left"), false);
-    m_taskbar_data.speed_short_mode = ini.GetBool(_T("task_bar"), _T("task_bar_speed_short_mode"), false);
+    m_taskbar_data.speed_short_mode = ini.GetBool(_T("task_bar"), _T("task_bar_speed_short_mode"), true);
     m_taskbar_data.tbar_wnd_snap = ini.GetBool(_T("task_bar"), _T("task_bar_wnd_snap"), false);
     m_taskbar_data.unit_byte = ini.GetBool(_T("task_bar"), _T("unit_byte"), true);
-    m_taskbar_data.speed_unit = static_cast<SpeedUnit>(ini.GetInt(_T("task_bar"), _T("task_bar_speed_unit"), 0));
+    m_taskbar_data.speed_unit = static_cast<SpeedUnit>(ini.GetInt(_T("task_bar"), _T("task_bar_speed_unit"), 2));
     m_taskbar_data.hide_unit = ini.GetBool(_T("task_bar"), _T("task_bar_hide_unit"), false);
     m_taskbar_data.hide_percent = ini.GetBool(_T("task_bar"), _T("task_bar_hide_percent"), false);
     m_taskbar_data.value_right_align = ini.GetBool(_T("task_bar"), _T("value_right_align"), true);
@@ -242,8 +265,8 @@ void CTrafficMonitorApp::LoadConfig()
     m_taskbar_data.double_click_exe = ini.GetString(L"task_bar", L"double_click_exe", (theApp.m_system_dir + L"\\Taskmgr.exe").c_str());
     m_taskbar_data.cm_graph_type = ini.GetBool(_T("task_bar"), _T("cm_graph_type"), true);
     m_taskbar_data.show_graph_dashed_box = ini.GetBool(L"task_bar", L"show_graph_dashed_box", false);
-    m_taskbar_data.item_space = ini.GetInt(L"task_bar", L"item_space", 8);
-    m_taskbar_data.vertical_margin = ini.GetInt(L"task_bar", L"vertical_margin", 0);
+    m_taskbar_data.item_space = ini.GetInt(L"task_bar", L"item_space", 10);
+    m_taskbar_data.vertical_margin = ini.GetInt(L"task_bar", L"vertical_margin", 1);
     m_taskbar_data.window_offset_top = ini.GetInt(L"task_bar", L"window_offset_top", 0);
     m_taskbar_data.window_offset_left = ini.GetInt(L"task_bar", L"window_offset_left", 0);
     m_taskbar_data.ValidItemSpace();
@@ -255,7 +278,7 @@ void CTrafficMonitorApp::LoadConfig()
 
     m_taskbar_data.auto_adapt_light_theme = false;
     m_taskbar_data.dark_default_style = ini.GetInt(L"task_bar", L"dark_default_style", 0);
-    m_taskbar_data.light_default_style = ini.GetInt(L"task_bar", L"light_default_style", TASKBAR_DEFAULT_LIGHT_STYLE_INDEX);
+    m_taskbar_data.light_default_style = ini.GetInt(L"task_bar", L"light_default_style", 3);
 
     if (m_win_version.IsWindows8OrLater())
         m_taskbar_data.auto_set_background_color = ini.GetBool(L"task_bar", L"auto_set_background_color", false);
@@ -263,7 +286,7 @@ void CTrafficMonitorApp::LoadConfig()
         m_taskbar_data.auto_set_background_color = false;
 
     m_taskbar_data.item_order.Init();
-    m_taskbar_data.item_order.FromString(ini.GetString(L"task_bar", L"item_order", L""));
+    m_taskbar_data.item_order.FromString(ini.GetString(L"task_bar", L"item_order", L"0,1,3,9,2,4,5,6,10,11,12,13,14,15,7,8"));
     m_taskbar_data.plugin_display_item.FromString(ini.GetString(L"task_bar", L"plugin_display_item", L""));
     m_taskbar_data.auto_save_taskbar_color_settings_to_preset = ini.GetBool(L"task_bar", L"auto_save_taskbar_color_settings_to_preset", true);
 
@@ -272,11 +295,29 @@ void CTrafficMonitorApp::LoadConfig()
     m_taskbar_data.netspeed_figure_max_value_unit = ini.GetInt(L"task_bar", L"netspeed_figure_max_value_unit", 0);
     m_taskbar_data.graph_color_following_system = ini.GetBool(L"task_bar", L"graph_color_following_system", false);
 
-    if (CTaskBarDlgDrawCommonSupport::CheckSupport())
-        m_taskbar_data.disable_d2d = ini.GetBool(L"task_bar", L"disable_d2d", true);
+    bool disable_d2d_cfg = ini.GetBool(L"task_bar", L"disable_d2d", true);
+    std::wstring disable_d2d_raw;
+    bool has_disable_d2d_key = ini.GetString(L"task_bar", L"disable_d2d", disable_d2d_raw);
+    int render_mode_cfg = ini.GetInt(L"task_bar", L"render_mode", -1);
+    if (render_mode_cfg >= static_cast<int>(TaskBarSettingData::TaskbarRenderMode::GDI) &&
+        render_mode_cfg <= static_cast<int>(TaskBarSettingData::TaskbarRenderMode::DIRECT2D))
+    {
+        m_taskbar_data.render_mode = static_cast<TaskBarSettingData::TaskbarRenderMode>(render_mode_cfg);
+    }
+    else if (has_disable_d2d_key)
+    {
+        m_taskbar_data.render_mode = disable_d2d_cfg
+            ? TaskBarSettingData::TaskbarRenderMode::GDI
+            : TaskBarSettingData::TaskbarRenderMode::DIRECT2D;
+    }
     else
-        m_taskbar_data.disable_d2d = true;
-    m_taskbar_data.enable_colorful_emoji = ini.GetBool(L"task_bar", L"enable_colorful_emoji", true);
+    {
+        m_taskbar_data.render_mode = TaskBarSettingData::TaskbarRenderMode::DIRECT_WRITE;
+    }
+    if (m_taskbar_data.render_mode == TaskBarSettingData::TaskbarRenderMode::DIRECT2D && !CTaskBarDlgDrawCommonSupport::CheckSupport())
+        m_taskbar_data.render_mode = TaskBarSettingData::TaskbarRenderMode::GDI;
+    m_taskbar_data.disable_d2d = (m_taskbar_data.render_mode != TaskBarSettingData::TaskbarRenderMode::DIRECT2D);
+    m_taskbar_data.enable_colorful_emoji = ini.GetBool(L"task_bar", L"enable_colorful_emoji", false);
 
     //其他设置
     //m_cfg_data.m_show_internet_ip = ini.GetBool(L"connection_details", L"show_internet_ip", false);
@@ -430,6 +471,7 @@ void CTrafficMonitorApp::SaveConfig()
     ini.WriteInt(L"task_bar", L"netspeed_figure_max_value_unit", m_taskbar_data.netspeed_figure_max_value_unit);
     ini.WriteBool(L"task_bar", L"graph_color_following_system", m_taskbar_data.graph_color_following_system);
 
+    ini.WriteInt(L"task_bar", L"render_mode", static_cast<int>(m_taskbar_data.render_mode));
     ini.WriteBool(L"task_bar", L"disable_d2d", m_taskbar_data.disable_d2d);
     ini.WriteBool(L"task_bar", L"enable_colorful_emoji", m_taskbar_data.enable_colorful_emoji);
 
@@ -476,13 +518,17 @@ void CTrafficMonitorApp::LoadGlobalConfig()
 {
     bool portable_mode_default{ false };
     wstring global_cfg_path{ m_module_dir + L"global_cfg.ini" };
-    if (!CCommon::FileExist(global_cfg_path.c_str()))       //如果global_cfg.ini不存在，则根据AppData/Roaming/TrafficMonitor目录下是否存在config.ini来判断配置文件的保存位置
+    const bool global_cfg_exists = CCommon::FileExist(global_cfg_path.c_str());
+    if (!global_cfg_exists)       //如果global_cfg.ini不存在，优先检查程序目录是否已有config.ini，其次再检查AppData
     {
-        portable_mode_default = !CCommon::FileExist((m_appdata_dir + L"config.ini").c_str());
+        portable_mode_default = CCommon::FileExist((m_module_dir + L"config.ini").c_str())
+            || !CCommon::FileExist((m_appdata_dir + L"config.ini").c_str());
     }
 
     CIniHelper ini{ global_cfg_path };
     m_general_data.portable_mode = ini.GetBool(L"config", L"portable_mode", portable_mode_default);
+    if (!global_cfg_exists)
+        ini.WriteBool(L"config", L"portable_mode", m_general_data.portable_mode);
 
     //执行一次保存操作，以检查当前目录是否有写入权限
     m_module_dir_writable = ini.Save();
@@ -761,6 +807,54 @@ void CTrafficMonitorApp::EnsureStartupAppsRegistered()
                 SetStartupApprovedState(false);
         }
     }
+}
+
+void CTrafficMonitorApp::EnsureStartMenuShortcut()
+{
+    wchar_t startMenuDir[MAX_PATH]{};
+    if (!::SHGetSpecialFolderPathW(NULL, startMenuDir, CSIDL_PROGRAMS, TRUE))
+        return;
+
+    std::wstring lnkPath = std::wstring(startMenuDir) + L"\\TrafficMonitor.lnk";
+    const HRESULT hrCo = ::CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    const bool comInited = (hrCo == S_OK || hrCo == S_FALSE);
+
+    bool needCreate = true;
+    const bool existed = CCommon::FileExist(lnkPath.c_str());
+    if (existed)
+    {
+        IShellLinkW* pLink = nullptr;
+        if (SUCCEEDED(::CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&pLink))))
+        {
+            IPersistFile* ppf = nullptr;
+            if (SUCCEEDED(pLink->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf))))
+            {
+                if (SUCCEEDED(ppf->Load(lnkPath.c_str(), STGM_READ)))
+                {
+                    wchar_t targetPath[MAX_PATH]{};
+                    if (SUCCEEDED(pLink->GetPath(targetPath, MAX_PATH, nullptr, SLGP_RAWPATH)) &&
+                        targetPath[0] != L'\0' &&
+                        (_wcsicmp(targetPath, m_module_path.c_str()) == 0 || CCommon::FileExist(targetPath)))
+                    {
+                        needCreate = false;
+                    }
+                }
+                ppf->Release();
+            }
+            pLink->Release();
+        }
+    }
+
+    if (needCreate)
+    {
+        if (CCommon::CreateFileShortcut(startMenuDir, m_module_path.c_str(), L"TrafficMonitor.lnk", m_module_dir.c_str(), 0, L"TrafficMonitor"))
+        {
+            ::SHChangeNotify(existed ? SHCNE_UPDATEITEM : SHCNE_CREATE, SHCNF_PATHW, lnkPath.c_str(), NULL);
+        }
+    }
+
+    if (comInited)
+        ::CoUninitialize();
 }
 
 bool CTrafficMonitorApp::SetAutoRunByTaskScheduler(bool auto_run)
@@ -1090,6 +1184,7 @@ BOOL CTrafficMonitorApp::InitInstance()
     CMFCVisualManager::SetDefaultManager(RUNTIME_CLASS(CMFCVisualManagerWindows));
     ModernUI::EnableDarkModeForApp();
     EnsureStartupAppsRegistered();
+    EnsureStartMenuShortcut();
 
     // 标准初始化
     // 如果未使用这些功能并希望减小
@@ -1136,10 +1231,7 @@ BOOL CTrafficMonitorApp::InitInstance()
     CTest::Test();
 #endif
 
-    //初始化GDI+
-    Gdiplus::GdiplusStartupInput gdiplusStartupInput;
-    GdiplusStartup(&m_gdiplusToken, &gdiplusStartupInput, NULL);
-
+    // GDI+ is initialized lazily via EnsureGdiplusInitialized() when PNG skins or modern dialogs need it.
     SendSettingsToPlugin();
 
     CTrafficMonitorDlg dlg;
@@ -1425,10 +1517,28 @@ void CTrafficMonitorApp::OnUpdateLog()
 }
 
 
+void CTrafficMonitorApp::EnsureGdiplusInitialized()
+{
+    if (m_gdiplusToken == 0)
+    {
+        Gdiplus::GdiplusStartupInput gdiplusStartupInput;
+        Gdiplus::GdiplusStartup(&m_gdiplusToken, &gdiplusStartupInput, NULL);
+    }
+}
+
+void CTrafficMonitorApp::TrimWorkingSet()
+{
+    ::SetProcessWorkingSetSize(::GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+}
+
 int CTrafficMonitorApp::ExitInstance()
 {
     // 释放GDI+
-    Gdiplus::GdiplusShutdown(m_gdiplusToken);
+    if (m_gdiplusToken != 0)
+    {
+        Gdiplus::GdiplusShutdown(m_gdiplusToken);
+        m_gdiplusToken = 0;
+    }
 
     return CWinApp::ExitInstance();
 }

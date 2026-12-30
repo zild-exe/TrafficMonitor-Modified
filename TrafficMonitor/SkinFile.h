@@ -104,6 +104,7 @@ public:
 
     bool IsPNG() const { return m_is_png; }
     void SetAlpha(int alpha);       //设置主窗口的不透明度，alpha:0~255，仅当使用png背景时有效
+    void ReleaseLayeredBuffer();
 
     void SetSettingData(const SkinSettingData& setting_data);
 

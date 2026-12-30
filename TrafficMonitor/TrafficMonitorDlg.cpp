@@ -743,6 +743,7 @@ void CTrafficMonitorDlg::_OnOptions(int tab, CWnd* pParent)
     {
         ApplySettings(optionsDlg);
     }
+    CTrafficMonitorApp::TrimWorkingSet();
 }
 
 void CTrafficMonitorDlg::ApplySettings(COptionsDlg& optionsDlg)
@@ -753,11 +754,13 @@ void CTrafficMonitorDlg::ApplySettings(COptionsDlg& optionsDlg)
     bool is_alow_out_of_border_changed = (optionsDlg.m_tab1_dlg.m_data.m_alow_out_of_border != theApp.m_main_wnd_data.m_alow_out_of_border);
     bool is_show_notify_icon_changed = (optionsDlg.m_tab3_dlg.m_data.show_notify_icon != theApp.m_general_data.show_notify_icon);
     bool is_connections_hide_changed = (optionsDlg.m_tab3_dlg.m_data.connections_hide.data() != theApp.m_general_data.connections_hide.data());
-    bool d2d_turned_on = (theApp.m_taskbar_data.disable_d2d && !optionsDlg.m_tab2_dlg.m_data.disable_d2d);
+    bool alpha_mode_turned_on = (theApp.m_taskbar_data.render_mode == TaskBarSettingData::TaskbarRenderMode::GDI
+        && optionsDlg.m_tab2_dlg.m_data.render_mode != TaskBarSettingData::TaskbarRenderMode::GDI);
     //需要重新关闭再打开任务栏窗口的情况
     bool taskbar_changed = (theApp.m_taskbar_data.show_taskbar_wnd_in_secondary_display != optionsDlg.m_tab2_dlg.m_data.show_taskbar_wnd_in_secondary_display
         || theApp.m_taskbar_data.secondary_display_index != optionsDlg.m_tab2_dlg.m_data.secondary_display_index
         || theApp.m_taskbar_data.disable_d2d != optionsDlg.m_tab2_dlg.m_data.disable_d2d
+        || theApp.m_taskbar_data.render_mode != optionsDlg.m_tab2_dlg.m_data.render_mode
         || theApp.m_taskbar_data.IsTaskbarTransparent() != optionsDlg.m_tab2_dlg.m_data.IsTaskbarTransparent()
         || theApp.m_taskbar_data.auto_set_background_color != optionsDlg.m_tab2_dlg.m_data.auto_set_background_color
         );
@@ -773,8 +776,8 @@ void CTrafficMonitorDlg::ApplySettings(COptionsDlg& optionsDlg)
 
     SetTextFont();
 
-    //打开了D2D渲染后自动开启“背景透明”并关闭“根据任务栏颜色自动设置背景色”
-    if (d2d_turned_on)
+    //打开了alpha/DirectWrite/D2D渲染后自动开启“背景透明”并关闭“根据任务栏颜色自动设置背景色”
+    if (alpha_mode_turned_on)
     {
         theApp.m_taskbar_data.SetTaskabrTransparent(true);
         theApp.m_taskbar_data.auto_set_background_color = false;
@@ -1395,20 +1398,54 @@ void CTrafficMonitorDlg::DoMonitorAcquisition()
         cpu_usage_acquired = true;
     }
 
+    const bool has_plugins = !theApp.m_plugins.GetPlugins().empty();
+    const bool poll_slow_pdh = (m_monitor_time_cnt % 2 == 0);
+    const CSkinFile::Layout& skin_layout = theApp.m_cfg_data.m_show_more_info ? m_skin.GetLayoutInfo().layout_l : m_skin.GetLayoutInfo().layout_s;
+    auto isItemNeeded = [&](DisplayItem item) -> bool {
+        if (has_plugins)
+            return true;
+        if (!theApp.m_cfg_data.m_hide_main_window && skin_layout.GetItem(item).show)
+            return true;
+        if (theApp.m_cfg_data.m_show_task_bar_wnd && IsTaskbarWndValid() && CTaskBarDlg::IsItemShow(item))
+            return true;
+        return false;
+    };
+
     //获取CPU频率
-    //if (lite_version || is_arm64ec || !theApp.m_general_data.IsHardwareEnable(HI_CPU))
-    //{
-    if (m_cpu_freq_helper.GetCpuFreq(theApp.m_cpu_freq))
+    if (!isItemNeeded(TDI_CPU_FREQ))
+    {
+        theApp.m_cpu_freq = -1;
         cpu_freq_acquired = true;
-    //}
+    }
+    else if (poll_slow_pdh || theApp.m_cpu_freq < 0)
+    {
+        if (m_cpu_freq_helper.GetCpuFreq(theApp.m_cpu_freq))
+            cpu_freq_acquired = true;
+    }
+    else
+    {
+        cpu_freq_acquired = true;
+    }
 
     //获取GPU利用率
     if (lite_version /*|| is_arm64ec*/ || !theApp.m_general_data.IsHardwareEnable(HI_GPU))
     {
-        if (m_gpu_usage_helper.GetGpuUsage(theApp.m_gpu_usage))
-            gpu_usage_acquired = true;
-        else
+        if (!isItemNeeded(TDI_GPU_USAGE))
+        {
             theApp.m_gpu_usage = -1;
+            gpu_usage_acquired = true;
+        }
+        else if (poll_slow_pdh || theApp.m_gpu_usage < 0)
+        {
+            if (m_gpu_usage_helper.GetGpuUsage(theApp.m_gpu_usage))
+                gpu_usage_acquired = true;
+            else
+                theApp.m_gpu_usage = -1;
+        }
+        else
+        {
+            gpu_usage_acquired = true;
+        }
     }
 
     //获取硬盘利用率
@@ -1438,7 +1475,20 @@ void CTrafficMonitorDlg::DoMonitorAcquisition()
 
     if (lite_version /*|| is_arm64ec*/ || !theApp.m_general_data.IsHardwareEnable(HI_HDD))
     {
-        hdd_usage_acquired = tryGetDiskUsageByPdh(true);
+        if (!isItemNeeded(TDI_HDD_USAGE))
+        {
+            theApp.m_hdd_usage = -1;
+            m_hdd_usage_miss_cnt = 0;
+            hdd_usage_acquired = true;
+        }
+        else if (poll_slow_pdh || theApp.m_hdd_usage < 0)
+        {
+            hdd_usage_acquired = tryGetDiskUsageByPdh(true);
+        }
+        else
+        {
+            hdd_usage_acquired = true;
+        }
     }
 
     //获取内存利用率
@@ -1567,7 +1617,7 @@ void CTrafficMonitorDlg::DoMonitorAcquisition()
     }
 
     // Fallback HDD usage via PDH if LibreHardwareMonitor has no "Total Activity" sensor for the drive
-    if (!hdd_usage_acquired)
+    if (!hdd_usage_acquired && isItemNeeded(TDI_HDD_USAGE))
     {
         hdd_usage_acquired = tryGetDiskUsageByPdh(false);
     }
@@ -1672,7 +1722,10 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
             SetAlwaysOnTop();       //设置窗口置顶
             SetMousePenetrate();    //设置鼠标穿透
             if (theApp.m_cfg_data.m_hide_main_window)   //设置隐藏主窗口
+            {
                 ShowWindow(SW_HIDE);
+                m_skin.ReleaseLayeredBuffer();
+            }
 
             //打开任务栏窗口
             if (theApp.m_cfg_data.m_show_task_bar_wnd && m_tBarDlg == nullptr)
@@ -1714,9 +1767,14 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
             if (theApp.m_main_wnd_data.hide_main_wnd_when_fullscreen)       //当设置了全屏时隐藏悬浮窗时
             {
                 if (m_is_foreground_fullscreen || theApp.m_cfg_data.m_hide_main_window)
+                {
                     ShowWindow(SW_HIDE);
+                    m_skin.ReleaseLayeredBuffer();
+                }
                 else
+                {
                     ShowWindow(SW_RESTORE);
+                }
             }
             else            //如果没有设置全屏时隐藏悬浮窗，则如果有程序进入全屏状态，则设置一次窗口置顶
             {
@@ -1742,7 +1800,10 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
                 else
                 {
                     ShowWindow(SW_HIDE);
+                    m_skin.ReleaseLayeredBuffer();
                 }
+                if (m_timer_cnt == 5)
+                    CTrafficMonitorApp::TrimWorkingSet();
             }
 
             if (m_timer_cnt % 300 == 299 && CBaseDialog::IsAllDialogClosed() && !theApp.m_cfg_data.m_hide_main_window && theApp.m_main_wnd_data.m_always_on_top)
@@ -2644,6 +2705,7 @@ void CTrafficMonitorDlg::OnShowMainWnd()
     if (!theApp.m_cfg_data.m_hide_main_window)
     {
         ShowWindow(SW_HIDE);
+        m_skin.ReleaseLayeredBuffer();
         theApp.m_cfg_data.m_hide_main_window = true;
         //隐藏主窗口后，如果没有显示通知栏图标，则将其显示出来
         if (!theApp.m_general_data.show_notify_icon && theApp.IsForceShowNotifyIcon())
@@ -2651,6 +2713,7 @@ void CTrafficMonitorDlg::OnShowMainWnd()
             AddNotifyIcon();
             theApp.m_general_data.show_notify_icon = true;
         }
+        CTrafficMonitorApp::TrimWorkingSet();
     }
     else
     {
@@ -2671,6 +2734,7 @@ void CTrafficMonitorDlg::OnChangeSkin()
     {
         ApplySkin(skinDlg.m_skin_selected);
     }
+    CTrafficMonitorApp::TrimWorkingSet();
 }
 
 
@@ -2680,6 +2744,7 @@ void CTrafficMonitorDlg::OnTrafficHistory()
     // TODO: 在此添加命令处理程序代码
     CHistoryTrafficDlg historyDlg(m_history_traffic.GetTraffics());
     historyDlg.DoModal();
+    CTrafficMonitorApp::TrimWorkingSet();
 }
 
 

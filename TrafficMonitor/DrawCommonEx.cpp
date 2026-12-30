@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "DrawCommonEx.h"
 #include "DrawCommon.h"
+#include "TrafficMonitor.h"
 
 CDrawCommonEx::CDrawCommonEx(CDC* pDC)
 {
@@ -20,6 +21,7 @@ CDrawCommonEx::~CDrawCommonEx()
 void CDrawCommonEx::Create(CDC* pDC)
 {
     ASSERT(pDC != nullptr);
+    theApp.EnsureGdiplusInitialized();
     m_pDC = pDC;
     SAFE_DELETE(m_pGraphics);
     m_pGraphics = new Gdiplus::Graphics(pDC->GetSafeHdc());

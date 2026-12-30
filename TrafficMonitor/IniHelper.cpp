@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "IniHelper.h"
 #include "Common.h"
 
@@ -263,10 +263,91 @@ bool CIniHelper::RemoveSection(const wstring& AppName)
     return true;
 }
 
+static void FormatIniForSave(wstring& ini_str)
+{
+    std::vector<wstring> lines;
+    size_t start = 0;
+    while (start <= ini_str.size())
+    {
+        size_t end = ini_str.find(L'\n', start);
+        if (end == wstring::npos)
+            end = ini_str.size();
+        wstring line = ini_str.substr(start, end - start);
+        while (!line.empty() && (line.back() == L'\r' || line.back() == L' ' || line.back() == L'\t'))
+            line.pop_back();
+
+        const bool is_section = (line.size() >= 2 && line.front() == L'[' && line.back() == L']');
+        if (line.empty())
+        {
+            if (!lines.empty() && !lines.back().empty())
+            {
+                const wstring& prev = lines.back();
+                const bool prev_is_section = (prev.size() >= 2 && prev.front() == L'[' && prev.back() == L']');
+                if (!prev_is_section)
+                    lines.emplace_back();
+            }
+        }
+        else
+        {
+            if (is_section && !lines.empty() && !lines.back().empty())
+            {
+                const wstring& prev = lines.back();
+                const bool prev_is_comment = (prev.front() == L';' || prev.front() == L'#');
+                if (!prev_is_comment)
+                    lines.emplace_back();
+            }
+            lines.push_back(std::move(line));
+        }
+
+        if (end == ini_str.size())
+            break;
+        start = end + 1;
+    }
+
+    while (!lines.empty() && lines.back().empty())
+        lines.pop_back();
+
+    // Keep [app] section (version header) at the very top of config.ini.
+    size_t appStart = wstring::npos;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        if (lines[i] == L"[app]")
+        {
+            appStart = i;
+            break;
+        }
+    }
+    if (appStart != wstring::npos && appStart > 0)
+    {
+        size_t appEnd = appStart + 1;
+        while (appEnd < lines.size() && !(lines[appEnd].size() >= 2 && lines[appEnd].front() == L'[' && lines[appEnd].back() == L']'))
+            ++appEnd;
+        std::vector<wstring> appBlock(lines.begin() + appStart, lines.begin() + appEnd);
+        while (!appBlock.empty() && appBlock.back().empty())
+            appBlock.pop_back();
+        lines.erase(lines.begin() + appStart, lines.begin() + appEnd);
+        while (!lines.empty() && lines.front().empty())
+            lines.erase(lines.begin());
+        if (!lines.empty())
+            appBlock.emplace_back();
+        lines.insert(lines.begin(), appBlock.begin(), appBlock.end());
+    }
+
+    wstring formatted;
+    formatted.reserve(ini_str.size() + 64);
+    for (const auto& line : lines)
+    {
+        formatted += line;
+        formatted += L'\n';
+    }
+    ini_str.swap(formatted);
+}
+
 bool CIniHelper::Save()
 {
     if (m_file_path.empty())
         return false;
+    FormatIniForSave(m_ini_str);
     ofstream file_stream{ m_file_path };
     if(file_stream.fail())
         return false;
@@ -340,16 +421,27 @@ void CIniHelper::_WriteString(const wchar_t * AppName, const wchar_t * KeyName, 
         key_pos = m_ini_str.find(wstring(L"\n") + KeyName + L'=', app_pos);
     if (key_pos >= app_end_pos)             //找不到KeyName，则插入一个
     {
-        //wchar_t buff[256];
-        //swprintf_s(buff, L"%s = %s\n", KeyName, str.c_str());
         std::wstring str_temp = KeyName;
-        str_temp += L" = ";
-        str_temp += str;
+        str_temp += str.empty() ? L" =" : (L" = " + str);
         str_temp += L"\n";
         if (app_end_pos == wstring::npos)
+        {
+            if (!m_ini_str.empty() && m_ini_str.back() != L'\n')
+                m_ini_str += L'\n';
             m_ini_str += str_temp;
+        }
         else
-            m_ini_str.insert(app_end_pos, str_temp);
+        {
+            size_t insert_pos = app_end_pos;
+            while (insert_pos > app_pos && (m_ini_str[insert_pos - 1] == L'\n' || m_ini_str[insert_pos - 1] == L'\r'))
+            {
+                if (insert_pos >= 2 && (m_ini_str[insert_pos - 2] == L'\n' || m_ini_str[insert_pos - 2] == L'\r'))
+                    --insert_pos;
+                else
+                    break;
+            }
+            m_ini_str.insert(insert_pos, str_temp);
+        }
     }
     else    //找到了KeyName，将等号到换行符之间的文本替换
     {
@@ -367,7 +459,7 @@ void CIniHelper::_WriteString(const wchar_t * AppName, const wchar_t * KeyName, 
         }
         size_t str_end_pos;
         str_end_pos = m_ini_str.find(L"\n", str_pos);
-        m_ini_str.replace(str_pos, str_end_pos - str_pos, L" " + str);
+        m_ini_str.replace(str_pos, str_end_pos - str_pos, str.empty() ? L"" : (L" " + str));
     }
 }
 

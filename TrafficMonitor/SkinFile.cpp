@@ -16,12 +16,20 @@ CSkinFile::CSkinFile()
 
 CSkinFile::~CSkinFile()
 {
+    ReleaseLayeredBuffer();
+    SAFE_DELETE(m_background_png_s);
+    SAFE_DELETE(m_background_png_l);
+}
+
+void CSkinFile::ReleaseLayeredBuffer()
+{
     if (m_layered_dc != nullptr)
     {
         if (m_layered_old_bmp != nullptr)
             ::SelectObject(m_layered_dc, m_layered_old_bmp);
         ::DeleteDC(m_layered_dc);
         m_layered_dc = nullptr;
+        m_layered_old_bmp = nullptr;
     }
     if (m_layered_dib != nullptr)
     {
@@ -29,8 +37,8 @@ CSkinFile::~CSkinFile()
         m_layered_dib = nullptr;
     }
     m_layered_bits = nullptr;
-    SAFE_DELETE(m_background_png_s);
-    SAFE_DELETE(m_background_png_l);
+    m_layered_size = CSize(0, 0);
+    std::vector<uint8_t>().swap(m_alpha_zero_mask);
 }
 
 static CSkinFile::LayoutItem LayoutItemFromXmlNode(tinyxml2::XMLElement* ele)
@@ -142,16 +150,22 @@ bool CSkinFile::Load(const wstring& skin_name)
 
     //载入png背景图
     m_is_png = true;
-    //先尝试加载png格式，失败则加载bmp格式
+    //先尝试加载png格式，失败则加载bmp格式 (lazy-init GDI+ only when PNG files exist)
     SAFE_DELETE(m_background_png_s);
-    m_background_png_s = new Gdiplus::Image((path_dir + BACKGROUND_IMAGE_S_PNG).c_str());
-    if (m_background_png_s->GetLastStatus() != Gdiplus::Ok)
-    {
-        m_is_png = false;
-    }
     SAFE_DELETE(m_background_png_l);
-    m_background_png_l = new Gdiplus::Image((path_dir + BACKGROUND_IMAGE_L_PNG).c_str());
-    if (m_background_png_l->GetLastStatus() != Gdiplus::Ok)
+    wstring png_s_path = path_dir + BACKGROUND_IMAGE_S_PNG;
+    wstring png_l_path = path_dir + BACKGROUND_IMAGE_L_PNG;
+    if (CCommon::FileExist(png_s_path.c_str()) && CCommon::FileExist(png_l_path.c_str()))
+    {
+        theApp.EnsureGdiplusInitialized();
+        m_background_png_s = new Gdiplus::Image(png_s_path.c_str());
+        if (m_background_png_s->GetLastStatus() != Gdiplus::Ok)
+            m_is_png = false;
+        m_background_png_l = new Gdiplus::Image(png_l_path.c_str());
+        if (m_background_png_l->GetLastStatus() != Gdiplus::Ok)
+            m_is_png = false;
+    }
+    else
     {
         m_is_png = false;
     }

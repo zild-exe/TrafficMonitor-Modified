@@ -136,6 +136,7 @@ public:
     bool SetAutoRunByRegistry(bool auto_run);       //通过注册表实现开机自启动
     bool SetAutoRunByTaskScheduler(bool auto_run);  //通过任务计划实现开机自启动
     void EnsureStartupAppsRegistered();             //确保在 Windows 11 Startup apps 中可见并迁移旧任务计划
+    void EnsureStartMenuShortcut();                 //Ensure Start Menu shortcut exists so Windows Search finds the app
 
     //获取系统信息文本
     CString GetSystemInfoString();
@@ -169,6 +170,9 @@ public:
     bool IsWindows11Taskbar() const { return m_is_windows11_taskbar; }
 
     bool DPIFromRect(const RECT& rect, UINT* out_dpi_x, UINT* out_dpi_y);
+
+    void EnsureGdiplusInitialized();
+    static void TrimWorkingSet();
 
     virtual unsigned int GetThemeColor() const override;
     void SetThemeColor(COLORREF color);
