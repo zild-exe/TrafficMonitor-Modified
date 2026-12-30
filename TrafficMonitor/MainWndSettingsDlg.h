@@ -36,18 +36,23 @@ protected:
     CSpinEdit m_font_size_edit;
     CComboBox2 m_double_click_combo;
     CComboBox2 m_memory_display_combo;
+    CButton m_behavior_group;
+    int m_content_height{ 0 };
 
 protected:
     void DrawStaticColor();
     void IniUnitCombo();
     void EnableControl();
+    void SetupBehaviorCard();
 
     virtual void SetControlMouseWheelEnable(bool enable) override;
+    virtual int ShowPage(int page) override;
     virtual bool InitializeControls() override;
     virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV 支持
 
     DECLARE_MESSAGE_MAP()
 public:
+    virtual void InitPageLayout() override;
     virtual BOOL OnInitDialog();
     //afx_msg void OnEnChangeUploadEdit();
     //afx_msg void OnEnChangeDownloadEdit();

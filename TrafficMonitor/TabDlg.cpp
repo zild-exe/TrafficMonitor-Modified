@@ -81,7 +81,8 @@ void CTabDlg::SetScrollbarInfo(int nPage, int nMax)
     if (reset_pos != 0)
         ScrollWindow(0, reset_pos);
     // 代替框架做出OnSize的响应 (在SetScrollInfo决定并设置滚动条是否在新状态下显示之后)
-    CBaseDialog::ResizeDynamicLayout(); // 这个方法会无视滚动更新控件位置导致控件错位，在滚动为0时调用避开这个问题
+    if (!m_disable_dynamic_layout)
+        CBaseDialog::ResizeDynamicLayout(); // 这个方法会无视滚动更新控件位置导致控件错位，在滚动为0时调用避开这个问题
     // 执行滚动
     if (m_last_pos != 0)
         ScrollWindow(0, -m_last_pos);
@@ -131,6 +132,43 @@ void CTabDlg::ScrollWindowSimple(int step, bool absolute)
     RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
+void CTabDlg::ResetScrollPos()
+{
+    if (m_last_pos != 0)
+    {
+        SCROLLINFO scrollinfo{};
+        scrollinfo.cbSize = sizeof(SCROLLINFO);
+        scrollinfo.fMask = SIF_POS;
+        scrollinfo.nPos = 0;
+        SetScrollInfo(SB_VERT, &scrollinfo, TRUE);
+        ScrollWindow(0, m_last_pos);
+        m_last_pos = 0;
+    }
+}
+
+void CTabDlg::GetPageControls(int page, std::vector<HWND>& out) const
+{
+    (void)page;
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+        out.push_back(hChild);
+}
+
+void CTabDlg::ScrollControlIntoView(HWND hCtrl)
+{
+    if (!m_scroll_enable || !::IsWindow(hCtrl))
+        return;
+    CRect rcClient, rcCtrl;
+    GetClientRect(&rcClient);
+    ::GetWindowRect(hCtrl, &rcCtrl);
+    ScreenToClient(&rcCtrl);
+    if (rcCtrl.top >= 0 && rcCtrl.bottom <= rcClient.bottom)
+        return;
+    int targetPos = m_last_pos + rcCtrl.top - theApp.DPI(40);
+    if (targetPos < 0)
+        targetPos = 0;
+    ScrollWindowSimple(targetPos, true);
+}
+
 void CTabDlg::EnableDlgCtrl(UINT id, bool enable)
 {
     CWnd* pCtrl = GetDlgItem(id);
@@ -159,7 +197,7 @@ void CTabDlg::ResizeDynamicLayout()
     // 框架内部调用ResizeDynamicLayout太早，来不及先复位滚动，故覆写此虚方法介入
 
     // 如果已启用滚动那么此处不调用基类使框架的处理无效，改为在父窗口的OnSize后自行调用
-    if (!m_scroll_enable)
+    if (!m_scroll_enable && !m_disable_dynamic_layout)
         CBaseDialog::ResizeDynamicLayout();
 }
 

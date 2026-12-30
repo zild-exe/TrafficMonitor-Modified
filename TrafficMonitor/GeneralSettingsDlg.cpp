@@ -423,6 +423,217 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
                   // 异常: OCX 属性页应返回 FALSE
 }
 
+void CGeneralSettingsDlg::InitPageLayout()
+{
+    m_disable_dynamic_layout = true;
+    CaptureLayoutSnapshot();
+}
+
+void CGeneralSettingsDlg::CaptureLayoutSnapshot()
+{
+    m_ctrl_snaps.clear();
+    m_group_rects.clear();
+    m_group_pages.clear();
+    m_plugins_group_idx = -1;
+    m_adv_group_idx = -1;
+
+    std::vector<HWND> groupHwnds;
+    CRect clientRect;
+    GetClientRect(&clientRect);
+    int maxRight = 0;
+    m_top_anchor_y = INT_MAX;
+
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        wchar_t cls[32]{};
+        ::GetClassNameW(hChild, cls, 32);
+        if (_wcsicmp(cls, L"Button") == 0 && ((::GetWindowLongPtrW(hChild, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX))
+        {
+            CRect rc;
+            ::GetWindowRect(hChild, &rc);
+            ScreenToClient(&rc);
+            groupHwnds.push_back(hChild);
+            m_group_rects.push_back(rc);
+            if (rc.right > maxRight) maxRight = rc.right;
+            if (rc.top < m_top_anchor_y) m_top_anchor_y = rc.top;
+        }
+    }
+    if (groupHwnds.size() < 6)
+        return;
+
+    // Identify original 6 cards reliably by geometry:
+    // Top row (left + right cols) & mid-right -> page 2 (General)
+    // Remaining 3 sorted by top -> Alerts (page 1), Hardware Sensors (page 0), Advanced/Network & Polling (page 0)
+    m_group_pages.assign(groupHwnds.size(), 0);
+    const int midX = maxRight / 2;
+    std::vector<int> fullWidthIndices;
+    int genBottom = 0;
+    int genLeft = INT_MAX;
+    int genRight = 0;
+
+    for (size_t i = 0; i < groupHwnds.size(); i++)
+    {
+        const CRect& rc = m_group_rects[i];
+        const bool isNarrow = (rc.Width() < (maxRight * 3) / 4);
+        if (isNarrow)
+        {
+            m_group_pages[i] = 2; // Application Settings, Config Files, Display
+            if (rc.bottom > genBottom) genBottom = rc.bottom;
+            if (rc.left < genLeft) genLeft = rc.left;
+            if (rc.right > genRight) genRight = rc.right;
+        }
+        else
+        {
+            fullWidthIndices.push_back(static_cast<int>(i));
+        }
+    }
+
+    std::sort(fullWidthIndices.begin(), fullWidthIndices.end(), [&](int a, int b) {
+        return m_group_rects[a].top < m_group_rects[b].top;
+    });
+    if (fullWidthIndices.size() >= 3)
+    {
+        m_group_pages[fullWidthIndices[0]] = 1; // Notification Message -> Alerts
+        m_group_pages[fullWidthIndices[1]] = 0; // Hardware Monitoring -> Monitoring
+        m_group_pages[fullWidthIndices[2]] = 0; // Advanced (Network & Polling) -> Monitoring
+        m_adv_group_idx = fullWidthIndices[2];
+    }
+
+    // Create dedicated Plugins card for General page
+    if (genLeft == INT_MAX) genLeft = theApp.DPI(10);
+    if (genRight <= genLeft) genRight = maxRight;
+    CRect rcPluginBtn;
+    m_plugin_manager_btn.GetWindowRect(&rcPluginBtn);
+    ScreenToClient(&rcPluginBtn);
+    const int plugCardTop = genBottom + theApp.DPI(10);
+    const int plugCardBottom = plugCardTop + theApp.DPI(36) + rcPluginBtn.Height() + theApp.DPI(12);
+    CRect rcPluginsCard(genLeft, plugCardTop, genRight, plugCardBottom);
+    if (m_plugins_group.GetSafeHwnd() == NULL)
+    {
+        m_plugins_group.Create(L"Plugins", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, rcPluginsCard, this, static_cast<UINT>(IDC_STATIC));
+        m_plugins_group.SetFont(GetFont());
+        m_plugins_group.SetWindowPos(&wndBottom, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ModernUI::RegisterGroupBoxTag(m_plugins_group.GetSafeHwnd(), IDD_GENERAL_SETTINGS_DIALOG, L"TXT_PLUGINS");
+        ModernUI::StyleDialogControls(m_hWnd, ModernUI::GetWindowDpi(m_hWnd));
+    }
+    else
+    {
+        m_plugins_group.MoveWindow(&rcPluginsCard);
+    }
+    m_plugins_group_idx = static_cast<int>(groupHwnds.size());
+    groupHwnds.push_back(m_plugins_group.GetSafeHwnd());
+    m_group_rects.push_back(rcPluginsCard);
+    m_group_pages.push_back(2); // General page
+
+    for (size_t i = 0; i < groupHwnds.size(); i++)
+    {
+        m_ctrl_snaps.push_back({ groupHwnds[i], m_group_rects[i], static_cast<int>(i) });
+    }
+
+    HWND hPluginBtn = m_plugin_manager_btn.GetSafeHwnd();
+    m_adv_trimmed_bottom = (m_adv_group_idx >= 0) ? m_group_rects[m_adv_group_idx].bottom : 0;
+    int advMaxChildBottom = 0;
+
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        if (std::find(groupHwnds.begin(), groupHwnds.end(), hChild) != groupHwnds.end())
+            continue;
+        CRect rc;
+        ::GetWindowRect(hChild, &rc);
+        ScreenToClient(&rc);
+
+        if (hChild == hPluginBtn)
+        {
+            CRect rcMoved(rcPluginsCard.left + theApp.DPI(12), plugCardTop + theApp.DPI(36),
+                rcPluginsCard.left + theApp.DPI(12) + rc.Width(), plugCardTop + theApp.DPI(36) + rc.Height());
+            m_ctrl_snaps.push_back({ hChild, rcMoved, m_plugins_group_idx });
+            continue;
+        }
+
+        CPoint pt = rc.CenterPoint();
+        int owner = -1;
+        for (size_t i = 0; i < m_group_rects.size(); i++)
+        {
+            if (static_cast<int>(i) == m_plugins_group_idx)
+                continue;
+            if (m_group_rects[i].PtInRect(pt))
+            {
+                owner = static_cast<int>(i);
+                break;
+            }
+        }
+        if (owner >= 0)
+        {
+            const int maxChildRight = m_group_rects[owner].right - theApp.DPI(10);
+            if (rc.right > maxChildRight)
+                rc.right = (std::max)(rc.left + theApp.DPI(20), static_cast<long>(maxChildRight));
+        }
+        if (owner == m_adv_group_idx && rc.bottom > advMaxChildBottom)
+            advMaxChildBottom = rc.bottom;
+        m_ctrl_snaps.push_back({ hChild, rc, owner });
+    }
+
+    if (m_adv_group_idx >= 0 && advMaxChildBottom > 0)
+    {
+        m_adv_trimmed_bottom = advMaxChildBottom + theApp.DPI(12);
+    }
+    UNREFERENCED_PARAMETER(midX);
+}
+
+void CGeneralSettingsDlg::GetPageControls(int page, std::vector<HWND>& out) const
+{
+    for (const auto& snap : m_ctrl_snaps)
+    {
+        if (snap.group_idx >= 0 && snap.group_idx < static_cast<int>(m_group_pages.size()) && m_group_pages[snap.group_idx] == page)
+            out.push_back(snap.hwnd);
+    }
+}
+
+int CGeneralSettingsDlg::ShowPage(int page)
+{
+    m_current_page = page;
+    if (m_group_rects.empty())
+        return 0;
+
+    ResetScrollPos();
+
+    int minTopPage = INT_MAX;
+    for (size_t i = 0; i < m_group_rects.size(); i++)
+    {
+        if (m_group_pages[i] == page && m_group_rects[i].top < minTopPage)
+            minTopPage = m_group_rects[i].top;
+    }
+    const int dy = (minTopPage < INT_MAX && m_top_anchor_y < INT_MAX) ? (m_top_anchor_y - minTopPage) : 0;
+
+    SetRedraw(FALSE);
+    int maxBottom = 0;
+    for (const auto& snap : m_ctrl_snaps)
+    {
+        if (!::IsWindow(snap.hwnd))
+            continue;
+        const bool visible = (snap.group_idx >= 0 && m_group_pages[snap.group_idx] == page);
+        if (visible)
+        {
+            CRect rc = snap.rect;
+            if (m_adv_group_idx >= 0 && snap.hwnd == m_ctrl_snaps[m_adv_group_idx].hwnd && m_adv_trimmed_bottom > rc.top)
+                rc.bottom = m_adv_trimmed_bottom;
+            rc.OffsetRect(0, dy);
+            ::SetWindowPos(snap.hwnd, nullptr, rc.left, rc.top, rc.Width(), rc.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
+            ::ShowWindow(snap.hwnd, SW_SHOW);
+            if (rc.bottom > maxBottom)
+                maxBottom = rc.bottom;
+        }
+        else
+        {
+            ::ShowWindow(snap.hwnd, SW_HIDE);
+        }
+    }
+    RefreshCardLayout();
+    SetRedraw(TRUE);
+    RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    return maxBottom + theApp.DPI(12);
+}
+
 
 void CGeneralSettingsDlg::OnBnClickedCheckNowButton()
 {

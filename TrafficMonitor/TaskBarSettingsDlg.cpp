@@ -97,9 +97,13 @@ void CTaskBarSettingsDlg::ModifyDefaultStyle(int index)
     theApp.m_taskbar_default_style.ModifyDefaultStyle(index, m_data);
 }
 
+static constexpr UINT IDC_RENDER_RADIO_BASE = 5010;
+static constexpr UINT IDC_RENDER_DESC_BASE = 5020;
+
 void CTaskBarSettingsDlg::EnableControl()
 {
-    bool exe_path_enable = (m_data.double_click_action == DoubleClickAction::SEPCIFIC_APP);
+    bool onTaskbarPage = (m_current_page == 0);
+    bool exe_path_enable = onTaskbarPage && (m_data.double_click_action == DoubleClickAction::SEPCIFIC_APP);
     ShowDlgCtrl(IDC_EXE_PATH_STATIC, exe_path_enable);
     ShowDlgCtrl(IDC_EXE_PATH_EDIT, exe_path_enable);
     ShowDlgCtrl(IDC_BROWSE_BUTTON, exe_path_enable);
@@ -111,7 +115,7 @@ void CTaskBarSettingsDlg::EnableControl()
     EnableDlgCtrl(IDC_NET_SPEED_FIGURE_MAX_VALUE_UNIT_COMBO, m_data.show_netspeed_figure);
     //Win11下，任务栏左对齐时禁用“任务栏窗口显示在任务栏左侧”的选项
     EnableDlgCtrl(IDC_TASKBAR_WND_ON_LEFT_CHECK, !theApp.IsWindows11Taskbar() || CWindowsSettingHelper::IsTaskbarCenterAlign());
-    EnableDlgCtrl(IDC_ENABLE_COLOR_EMOJI_CHECK, !m_data.disable_d2d);
+    EnableDlgCtrl(IDC_ENABLE_COLOR_EMOJI_CHECK, m_data.render_mode == TaskBarSettingData::TaskbarRenderMode::DIRECT2D && m_d2d_supported);
     EnableDlgCtrl(IDC_WIN11_SETTINGS_BUTTON, theApp.IsWindows11Taskbar());
 }
 
@@ -256,6 +260,8 @@ BEGIN_MESSAGE_MAP(CTaskBarSettingsDlg, CTabDlg)
     ON_EN_CHANGE(IDC_NET_SPEED_FIGURE_MAX_VALUE_EDIT, &CTaskBarSettingsDlg::OnEnChangeNetSpeedFigureMaxValueEdit)
     ON_BN_CLICKED(IDC_GDI_RADIO, &CTaskBarSettingsDlg::OnBnClickedGdiRadio)
     ON_BN_CLICKED(IDC_D2D_RADIO, &CTaskBarSettingsDlg::OnBnClickedD2dRadio)
+    ON_COMMAND_RANGE(IDC_RENDER_RADIO_BASE, IDC_RENDER_RADIO_BASE + 3, &CTaskBarSettingsDlg::OnBnClickedRenderModeRadio)
+    ON_WM_CTLCOLOR()
     ON_BN_CLICKED(IDC_ENABLE_COLOR_EMOJI_CHECK, &CTaskBarSettingsDlg::OnBnClickedEnableColorEmojiCheck)
     ON_CBN_SELCHANGE(IDC_DIGIT_NUMBER_COMBO, &CTaskBarSettingsDlg::OnCbnSelchangeDigitNumberCombo)
     ON_BN_CLICKED(IDC_WIN11_SETTINGS_BUTTON, &CTaskBarSettingsDlg::OnBnClickedWin11SettingsButton)
@@ -279,6 +285,9 @@ BOOL CTaskBarSettingsDlg::OnInitDialog()
 
     //初始化各控件状态
     SetDlgItemText(IDC_FONT_NAME_EDIT1, m_data.font.name);
+    SendDlgItemMessage(IDC_FONT_NAME_EDIT1, EM_SETREADONLY, TRUE, 0);
+    if (CWnd* pFontEdit = GetDlgItem(IDC_FONT_NAME_EDIT1))
+        pFontEdit->ModifyStyle(WS_TABSTOP, 0);
     //wchar_t buff[16];
     //swprintf_s(buff, L"%d", m_data.font_size);
     //SetDlgItemText(IDC_FONT_SIZE_EDIT1, buff);
@@ -428,12 +437,19 @@ BOOL CTaskBarSettingsDlg::OnInitDialog()
         m_displays_combo.SetCurSel(combo_index);
     }
 
-    //设置是否禁用D2D
-    if (!CTaskBarDlgDrawCommonSupport::CheckSupport())
+    // Check D2D support lazily to avoid loading D2D1/D3D10/DXGI/DComp DLLs unless Direct2D is actually selected.
+    if (m_data.render_mode == TaskBarSettingData::TaskbarRenderMode::DIRECT2D)
     {
-        m_data.disable_d2d = true;
-        //不支持时禁用选项
-        EnableDlgCtrl(IDC_D2D_RADIO, false);
+        m_d2d_supported = CTaskBarDlgDrawCommonSupport::CheckSupport();
+        if (!m_d2d_supported)
+        {
+            m_data.render_mode = TaskBarSettingData::TaskbarRenderMode::GDI;
+            m_data.disable_d2d = true;
+        }
+    }
+    else
+    {
+        m_d2d_supported = theApp.m_win_version.IsWindows8OrLater();
     }
 
     if (m_data.disable_d2d)
@@ -447,6 +463,309 @@ BOOL CTaskBarSettingsDlg::OnInitDialog()
 
     return TRUE;  // return TRUE unless you set the focus to a control
                   // 异常: OCX 属性页应返回 FALSE
+}
+
+void CTaskBarSettingsDlg::SetupRenderingControls()
+{
+    m_hidden_legacy_hwnds.clear();
+
+    // Locate Rendering settings GroupBox (bottom-most groupbox)
+    HWND hRenderGroup = nullptr;
+    CRect rcRenderGroup;
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        wchar_t cls[32]{};
+        ::GetClassNameW(hChild, cls, 32);
+        if (_wcsicmp(cls, L"Button") == 0 && ((::GetWindowLongPtrW(hChild, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX))
+        {
+            CRect rc;
+            ::GetWindowRect(hChild, &rc);
+            ScreenToClient(&rc);
+            if (!hRenderGroup || rc.top > rcRenderGroup.top)
+            {
+                hRenderGroup = hChild;
+                rcRenderGroup = rc;
+            }
+        }
+    }
+    if (!hRenderGroup)
+        return;
+
+    // Hide legacy GDI/D2D radios and static note inside Rendering settings card
+    HWND hGdi = ::GetDlgItem(m_hWnd, IDC_GDI_RADIO);
+    HWND hD2d = ::GetDlgItem(m_hWnd, IDC_D2D_RADIO);
+    HWND hEmoji = ::GetDlgItem(m_hWnd, IDC_ENABLE_COLOR_EMOJI_CHECK);
+    if (hGdi) { ::ShowWindow(hGdi, SW_HIDE); m_hidden_legacy_hwnds.push_back(hGdi); }
+    if (hD2d) { ::ShowWindow(hD2d, SW_HIDE); m_hidden_legacy_hwnds.push_back(hD2d); }
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        if (hChild == hRenderGroup || hChild == hGdi || hChild == hD2d || hChild == hEmoji)
+            continue;
+        CRect rc;
+        ::GetWindowRect(hChild, &rc);
+        ScreenToClient(&rc);
+        if (rcRenderGroup.PtInRect(rc.CenterPoint()))
+        {
+            wchar_t cls[32]{};
+            ::GetClassNameW(hChild, cls, 32);
+            if (_wcsicmp(cls, L"Static") == 0)
+            {
+                ::ShowWindow(hChild, SW_HIDE);
+                m_hidden_legacy_hwnds.push_back(hChild);
+            }
+        }
+    }
+
+    const int padX = theApp.DPI(14);
+    const int descIndent = theApp.DPI(22);
+    const int maxW = (std::max)(theApp.DPI(180), static_cast<int>(rcRenderGroup.Width() - padX * 2));
+    const int radioH = theApp.DPI(20);
+    const int descH = theApp.DPI(20);
+    const int rowGap = theApp.DPI(8);
+
+    if (m_render_title_font.GetSafeHandle() == NULL)
+    {
+        LOGFONTW lf{};
+        if (CFont* pBase = GetFont())
+            pBase->GetLogFont(&lf);
+        lf.lfWeight = FW_SEMIBOLD;
+        m_render_title_font.CreateFontIndirectW(&lf);
+    }
+
+    struct RenderOptionText
+    {
+        const wchar_t* title;
+        const wchar_t* desc;
+    };
+    const RenderOptionText kOptions[4] = {
+        { L"GDI", L"Basic sharpness, edges may look jagged on transparent taskbar. (+0 MB, no color emoji)" },
+        { L"GDI + Smooth Alpha", L"Smooth edges without rough borders. Works on transparent taskbar. (+0-0.5 MB)" },
+        { L"DirectWrite-only", L"Very smooth text, nearly as sharp as Direct2D. Works on transparent taskbar. (+1-3 MB)" },
+        { L"Direct2D + DirectWrite", m_d2d_supported
+            ? L"Smoothest text with color emoji support. Works on transparent taskbar. (+5-15 MB)"
+            : L"Not supported on this system. Automatically falls back to GDI." }
+    };
+
+    int y = rcRenderGroup.top + theApp.DPI(36);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (m_render_radios[i].GetSafeHwnd() == NULL)
+        {
+            DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON;
+            if (i == 0)
+                style |= WS_GROUP;
+            m_render_radios[i].Create(kOptions[i].title, style,
+                CRect(rcRenderGroup.left + padX, y, rcRenderGroup.left + padX + maxW, y + radioH),
+                this, IDC_RENDER_RADIO_BASE + i);
+            m_render_radios[i].SetFont(&m_render_title_font);
+        }
+        else
+        {
+            m_render_radios[i].SetWindowPos(nullptr, rcRenderGroup.left + padX, y, maxW, radioH, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        m_render_radios[i].SetCheck(static_cast<int>(m_data.render_mode) == i ? BST_CHECKED : BST_UNCHECKED);
+        if (i == 3 && !m_d2d_supported)
+            m_render_radios[i].EnableWindow(FALSE);
+
+        const int descY = y + radioH;
+        const int descW = (std::max)(theApp.DPI(140), maxW - descIndent);
+        if (m_render_descs[i].GetSafeHwnd() == NULL)
+        {
+            m_render_descs[i].Create(kOptions[i].desc, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                CRect(rcRenderGroup.left + padX + descIndent, descY, rcRenderGroup.left + padX + descIndent + descW, descY + descH),
+                this, IDC_RENDER_DESC_BASE + i);
+            m_render_descs[i].SetFont(GetFont());
+        }
+        else
+        {
+            m_render_descs[i].SetWindowPos(nullptr, rcRenderGroup.left + padX + descIndent, descY, descW, descH, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
+        y = descY + descH + rowGap;
+    }
+
+    y += theApp.DPI(2);
+    if (hEmoji)
+    {
+        CRect rcEmoji;
+        ::GetWindowRect(hEmoji, &rcEmoji);
+        ScreenToClient(&rcEmoji);
+        ::SetWindowPos(hEmoji, nullptr, rcRenderGroup.left + padX, y, (std::min)(static_cast<int>(rcEmoji.Width()), maxW), rcEmoji.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
+        y += rcEmoji.Height() + theApp.DPI(12);
+    }
+    else
+    {
+        y += theApp.DPI(12);
+    }
+
+    const int newBottom = (std::max)(static_cast<int>(rcRenderGroup.bottom), y);
+    ::SetWindowPos(hRenderGroup, HWND_BOTTOM, rcRenderGroup.left, rcRenderGroup.top, rcRenderGroup.Width(), newBottom - rcRenderGroup.top, SWP_NOACTIVATE);
+
+    ModernUI::StyleDialogControls(m_hWnd, ModernUI::GetWindowDpi(m_hWnd));
+}
+
+void CTaskBarSettingsDlg::SelectRenderMode(TaskBarSettingData::TaskbarRenderMode mode)
+{
+    if (mode == TaskBarSettingData::TaskbarRenderMode::DIRECT2D)
+    {
+        m_d2d_supported = CTaskBarDlgDrawCommonSupport::CheckSupport();
+        if (!m_d2d_supported)
+            mode = TaskBarSettingData::TaskbarRenderMode::GDI;
+    }
+    m_data.render_mode = mode;
+    m_data.disable_d2d = (mode != TaskBarSettingData::TaskbarRenderMode::DIRECT2D);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (m_render_radios[i].GetSafeHwnd() != NULL)
+            m_render_radios[i].SetCheck(static_cast<int>(mode) == i ? BST_CHECKED : BST_UNCHECKED);
+    }
+    EnableControl();
+}
+
+HBRUSH CTaskBarSettingsDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
+{
+    HBRUSH hbr = CTabDlg::OnCtlColor(pDC, pWnd, nCtlColor);
+    if (nCtlColor == CTLCOLOR_STATIC && pWnd != nullptr)
+    {
+        UINT id = static_cast<UINT>(pWnd->GetDlgCtrlID());
+        if (id >= IDC_RENDER_DESC_BASE && id < IDC_RENDER_DESC_BASE + 4)
+            pDC->SetTextColor(ModernUI::GetPalette().text_secondary);
+    }
+    return hbr;
+}
+
+void CTaskBarSettingsDlg::InitPageLayout()
+{
+    m_disable_dynamic_layout = true;
+    SetupRenderingControls();
+    CaptureLayoutSnapshot();
+}
+
+void CTaskBarSettingsDlg::CaptureLayoutSnapshot()
+{
+    m_ctrl_snaps.clear();
+    m_group_rects.clear();
+    m_group_pages.clear();
+
+    std::vector<HWND> groupHwnds;
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        wchar_t cls[32]{};
+        ::GetClassNameW(hChild, cls, 32);
+        if (_wcsicmp(cls, L"Button") == 0 && ((::GetWindowLongPtrW(hChild, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX))
+        {
+            CRect rc;
+            ::GetWindowRect(hChild, &rc);
+            ScreenToClient(&rc);
+            groupHwnds.push_back(hChild);
+            m_group_rects.push_back(rc);
+        }
+    }
+
+    // Sort indices by top ascending, then left ascending:
+    // 0: Color & Font, 1: Display, 2: Unit, 3: Taskbar Window -> page 0
+    // 4: Resource Usage Graph, 5: Rendering -> page 1
+    std::vector<int> order(groupHwnds.size());
+    for (size_t i = 0; i < order.size(); i++) order[i] = static_cast<int>(i);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        if (m_group_rects[a].top != m_group_rects[b].top)
+            return m_group_rects[a].top < m_group_rects[b].top;
+        return m_group_rects[a].left < m_group_rects[b].left;
+    });
+
+    m_group_pages.assign(groupHwnds.size(), 0);
+    for (size_t rank = 0; rank < order.size(); rank++)
+    {
+        m_group_pages[order[rank]] = (rank >= 4) ? 1 : 0;
+    }
+
+    for (size_t i = 0; i < groupHwnds.size(); i++)
+    {
+        m_ctrl_snaps.push_back({ groupHwnds[i], m_group_rects[i], static_cast<int>(i) });
+    }
+
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        if (std::find(groupHwnds.begin(), groupHwnds.end(), hChild) != groupHwnds.end())
+            continue;
+        CRect rc;
+        ::GetWindowRect(hChild, &rc);
+        ScreenToClient(&rc);
+        CPoint pt = rc.CenterPoint();
+        int owner = -1;
+        for (size_t i = 0; i < m_group_rects.size(); i++)
+        {
+            if (m_group_rects[i].PtInRect(pt))
+            {
+                owner = static_cast<int>(i);
+                break;
+            }
+        }
+        if (owner >= 0)
+        {
+            const int maxChildRight = m_group_rects[owner].right - theApp.DPI(10);
+            if (rc.right > maxChildRight)
+                rc.right = (std::max)(rc.left + theApp.DPI(20), static_cast<long>(maxChildRight));
+        }
+        m_ctrl_snaps.push_back({ hChild, rc, owner });
+    }
+}
+
+void CTaskBarSettingsDlg::GetPageControls(int page, std::vector<HWND>& out) const
+{
+    for (const auto& snap : m_ctrl_snaps)
+    {
+        if (snap.group_idx >= 0 && snap.group_idx < static_cast<int>(m_group_pages.size()) && m_group_pages[snap.group_idx] == page)
+            out.push_back(snap.hwnd);
+    }
+}
+
+int CTaskBarSettingsDlg::ShowPage(int page)
+{
+    m_current_page = page;
+    if (m_group_rects.empty())
+        return 0;
+
+    ResetScrollPos();
+
+    int minTopPage = INT_MAX;
+    int topAnchor = INT_MAX;
+    for (size_t i = 0; i < m_group_rects.size(); i++)
+    {
+        if (m_group_rects[i].top < topAnchor)
+            topAnchor = m_group_rects[i].top;
+        if (m_group_pages[i] == page && m_group_rects[i].top < minTopPage)
+            minTopPage = m_group_rects[i].top;
+    }
+    const int dy = (minTopPage < INT_MAX && topAnchor < INT_MAX) ? (topAnchor - minTopPage) : 0;
+
+    SetRedraw(FALSE);
+    int maxBottom = 0;
+    for (const auto& snap : m_ctrl_snaps)
+    {
+        if (!::IsWindow(snap.hwnd))
+            continue;
+        const bool isLegacyHidden = (std::find(m_hidden_legacy_hwnds.begin(), m_hidden_legacy_hwnds.end(), snap.hwnd) != m_hidden_legacy_hwnds.end());
+        const bool visible = !isLegacyHidden && (snap.group_idx >= 0 && m_group_pages[snap.group_idx] == page);
+        if (visible)
+        {
+            CRect rc = snap.rect;
+            rc.OffsetRect(0, dy);
+            ::SetWindowPos(snap.hwnd, nullptr, rc.left, rc.top, rc.Width(), rc.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
+            ::ShowWindow(snap.hwnd, SW_SHOW);
+            if (rc.bottom > maxBottom)
+                maxBottom = rc.bottom;
+        }
+        else
+        {
+            ::ShowWindow(snap.hwnd, SW_HIDE);
+        }
+    }
+    EnableControl();
+    RefreshCardLayout();
+    SetRedraw(TRUE);
+    RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    return maxBottom + theApp.DPI(12);
 }
 
 
@@ -888,6 +1207,7 @@ void CTaskBarSettingsDlg::OnEnChangeNetSpeedFigureMaxValueEdit()
 
 void CTaskBarSettingsDlg::OnBnClickedGdiRadio()
 {
+    m_data.render_mode = TaskBarSettingData::TaskbarRenderMode::GDI;
     m_data.disable_d2d = true;
     EnableControl();
 }
@@ -895,8 +1215,18 @@ void CTaskBarSettingsDlg::OnBnClickedGdiRadio()
 
 void CTaskBarSettingsDlg::OnBnClickedD2dRadio()
 {
+    m_data.render_mode = TaskBarSettingData::TaskbarRenderMode::DIRECT2D;
     m_data.disable_d2d = false;
     EnableControl();
+}
+
+
+void CTaskBarSettingsDlg::OnBnClickedRenderModeRadio(UINT nID)
+{
+    int idx = static_cast<int>(nID - IDC_RENDER_RADIO_BASE);
+    if (idx < 0 || idx > 3)
+        return;
+    SelectRenderMode(static_cast<TaskBarSettingData::TaskbarRenderMode>(idx));
 }
 
 

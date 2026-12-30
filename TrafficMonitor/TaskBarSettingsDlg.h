@@ -53,8 +53,23 @@ protected:
     CSpinEdit m_net_speed_figure_max_val_edit;
     CComboBox2 m_net_speed_figure_max_val_unit_combo;
     CComboBox2 m_displays_combo;
+    CButton m_render_radios[4];
+    CStatic m_render_descs[4];
+    CFont m_render_title_font;
+    std::vector<HWND> m_hidden_legacy_hwnds;
+    bool m_d2d_supported{ true };
 
     bool m_style_modified{};
+
+    struct CtrlSnap
+    {
+        HWND hwnd{};
+        CRect rect;
+        int group_idx{ -1 };
+    };
+    std::vector<CtrlSnap> m_ctrl_snaps;
+    std::vector<CRect> m_group_rects;
+    std::vector<int> m_group_pages;
 
 protected:
     void DrawStaticColor();
@@ -67,6 +82,11 @@ public:
 
 protected:
     void EnableControl();
+    void SetupRenderingControls();
+    void SelectRenderMode(TaskBarSettingData::TaskbarRenderMode mode);
+    void CaptureLayoutSnapshot();
+    virtual void GetPageControls(int page, std::vector<HWND>& out) const override;
+    virtual int ShowPage(int page) override;
     virtual void SetControlMouseWheelEnable(bool enable) override;
     virtual bool InitializeControls() override;
 
@@ -74,6 +94,7 @@ protected:
 
     DECLARE_MESSAGE_MAP()
 public:
+    virtual void InitPageLayout() override;
     virtual BOOL OnInitDialog();
     afx_msg void OnBnClickedSetFontButton1();
     afx_msg void OnBnClickedTaskbarWndOnLeftCheck();
@@ -114,6 +135,8 @@ public:
     afx_msg void OnEnChangeNetSpeedFigureMaxValueEdit();
     afx_msg void OnBnClickedGdiRadio();
     afx_msg void OnBnClickedD2dRadio();
+    afx_msg void OnBnClickedRenderModeRadio(UINT nID);
+    afx_msg HBRUSH OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor);
     afx_msg void OnBnClickedEnableColorEmojiCheck();
     afx_msg void OnCbnSelchangeDigitNumberCombo();
     afx_msg void OnBnClickedWin11SettingsButton();

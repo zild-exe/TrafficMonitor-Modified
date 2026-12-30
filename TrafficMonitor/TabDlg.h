@@ -17,6 +17,12 @@ public:
     void SetScrollEnable(bool enable) { m_scroll_enable = enable; }
     virtual void SetControlMouseWheelEnable(bool enable) {}     //在派生类中重写此函数以设置控件是否允许响应鼠标滚轮
     virtual void OnSettingsApplied() {}   //点击了“应用”按钮，应用完设置之后被调用
+    virtual void InitPageLayout() {}
+    virtual int ShowPage(int page) { m_current_page = page; return 0; }
+    virtual void GetPageControls(int page, std::vector<HWND>& out) const;
+    int GetCurrentPage() const { return m_current_page; }
+    void ResetScrollPos();
+    void ScrollControlIntoView(HWND hCtrl);
 
     bool IsScrollBarVisible();    //滚动条是否可见
 
@@ -30,7 +36,9 @@ protected:
 protected:
     CWnd* m_pParent;
     bool m_scroll_enable{ false };
+    bool m_disable_dynamic_layout{ false };
     int m_last_pos{};
+    int m_current_page{ 0 };
 
 protected:
     // CWnd的虚方法，声明在afxwin.h，实现在wincore.cpp，在WM_SIZE消息处理时被CWnd调用

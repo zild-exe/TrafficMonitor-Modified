@@ -1,4 +1,4 @@
-﻿// MainWndSettingsDlg.cpp : 实现文件
+// MainWndSettingsDlg.cpp : 实现文件
 //
 
 #include "stdafx.h"
@@ -182,6 +182,9 @@ BOOL CMainWndSettingsDlg::OnInitDialog()
 
     //初始化各控件状态
     SetDlgItemText(IDC_FONT_NAME_EDIT, m_data.font.name);
+    SendDlgItemMessage(IDC_FONT_NAME_EDIT, EM_SETREADONLY, TRUE, 0);
+    if (CWnd* pFontEdit = GetDlgItem(IDC_FONT_NAME_EDIT))
+        pFontEdit->ModifyStyle(WS_TABSTOP, 0);
     //wchar_t buff[16];
     //swprintf_s(buff, L"%d", m_data.font_size);
     //SetDlgItemText(IDC_FONT_SIZE_EDIT, buff);
@@ -261,12 +264,144 @@ BOOL CMainWndSettingsDlg::OnInitDialog()
     CheckDlgButton(IDC_LOCK_WINDOW_POS_CHECK, m_data.m_lock_window_pos);
     CheckDlgButton(IDC_ALOW_OUT_OF_BORDER_CHECK, m_data.m_alow_out_of_border);
 
-    ////设置控件不响应鼠标滚轮消息
-    //m_unit_combo.SetMouseWheelEnable(false);
-    //m_double_click_combo.SetMouseWheelEnable(false);
-
     return TRUE;  // return TRUE unless you set the focus to a control
                   // 异常: OCX 属性页应返回 FALSE
+}
+
+void CMainWndSettingsDlg::InitPageLayout()
+{
+    m_disable_dynamic_layout = true;
+    SetupBehaviorCard();
+}
+
+void CMainWndSettingsDlg::SetupBehaviorCard()
+{
+    auto getRect = [&](UINT id) {
+        CRect rc;
+        if (CWnd* p = GetDlgItem(id))
+        {
+            p->GetWindowRect(&rc);
+            ScreenToClient(&rc);
+        }
+        return rc;
+    };
+    auto moveCtrl = [&](UINT id, int x, int y, int w = -1, int h = -1) {
+        if (CWnd* p = GetDlgItem(id))
+        {
+            CRect rc = getRect(id);
+            p->SetWindowPos(nullptr, x, y, (w >= 0 ? w : rc.Width()), (h >= 0 ? h : rc.Height()), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    };
+
+    // Collect existing GroupBoxes sorted by left/top to locate Display Text & Unit Settings cards
+    std::vector<CRect> groups;
+    for (HWND hChild = ::GetWindow(m_hWnd, GW_CHILD); hChild != nullptr; hChild = ::GetWindow(hChild, GW_HWNDNEXT))
+    {
+        wchar_t cls[32]{};
+        ::GetClassNameW(hChild, cls, 32);
+        if (_wcsicmp(cls, L"Button") == 0 && ((::GetWindowLongPtrW(hChild, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX))
+        {
+            CRect rc;
+            ::GetWindowRect(hChild, &rc);
+            ScreenToClient(&rc);
+            groups.push_back(rc);
+        }
+    }
+    if (groups.size() < 3)
+        return;
+
+    std::sort(groups.begin(), groups.end(), [](const CRect& a, const CRect& b) {
+        if (a.top != b.top) return a.top < b.top;
+        return a.left < b.left;
+    });
+
+    const CRect& rcTop = groups[0];
+    const CRect& rcLeftCard = groups[1];
+    const CRect& rcRightCard = groups[2];
+
+    const int cardLeft = rcTop.left;
+    const int cardRight = rcTop.right;
+    const int cardTop = (std::max)(rcLeftCard.bottom, rcRightCard.bottom) + theApp.DPI(10);
+    const int padX = theApp.DPI(12);
+    const int colGap = theApp.DPI(16);
+    const int colW = (cardRight - cardLeft - padX * 2 - colGap) / 2;
+    const int col1X = cardLeft + padX;
+    const int col2X = col1X + colW + colGap;
+    const int rowStep = theApp.DPI(23);
+
+    // Shift Memory display mode up into the vacated Show mouse tooltip slot inside Display Text card
+    const CRect rcTipOrig = getRect(IDC_SHOW_TOOL_TIP_CHK);
+    const CRect rcMemLblOrig = getRect(IDC_MEMORY_DISPLAY_MODE_STATIC);
+    const CRect rcMemCmbOrig = getRect(IDC_MEMORY_DISPLAY_COMBO);
+    if (!rcTipOrig.IsRectEmpty() && !rcMemLblOrig.IsRectEmpty())
+    {
+        const int dyMem = rcTipOrig.top - rcMemLblOrig.top;
+        moveCtrl(IDC_MEMORY_DISPLAY_MODE_STATIC, rcMemLblOrig.left, rcMemLblOrig.top + dyMem);
+        moveCtrl(IDC_MEMORY_DISPLAY_COMBO, rcMemCmbOrig.left, rcMemCmbOrig.top + dyMem);
+    }
+
+    // Place window behavior & interaction controls cleanly inside the new card
+    int y = cardTop + theApp.DPI(36);
+    moveCtrl(IDC_ALWAYS_ON_TOP_CHECK, col1X, y, colW);
+    moveCtrl(IDC_MOUSE_PENETRATE_CHECK, col2X, y, colW);
+    y += rowStep;
+    moveCtrl(IDC_LOCK_WINDOW_POS_CHECK, col1X, y, colW);
+    moveCtrl(IDC_ALOW_OUT_OF_BORDER_CHECK, col2X, y, colW);
+    y += rowStep;
+    moveCtrl(IDC_FULLSCREEN_HIDE_CHECK, col1X, y, cardRight - cardLeft - padX * 2);
+    y += rowStep;
+    moveCtrl(IDC_SHOW_TOOL_TIP_CHK, col1X, y, colW);
+    y += rowStep + theApp.DPI(4);
+
+    // Shift Double-click & Exe path rows preserving relative horizontal alignment
+    const CRect rcDblLbl = getRect(IDC_DOUBLE_CLICK_ACTION_STATIC);
+    const CRect rcDblCmb = getRect(IDC_DOUBLE_CLICK_COMBO);
+    const int dxRow = col1X - rcDblLbl.left;
+    const int dyDbl = y - rcDblLbl.top;
+    const int maxRowRight = cardRight - padX;
+    moveCtrl(IDC_DOUBLE_CLICK_ACTION_STATIC, rcDblLbl.left + dxRow, rcDblLbl.top + dyDbl);
+    int dblCmbW = (std::min)(static_cast<int>(rcDblCmb.Width()), static_cast<int>(maxRowRight - (rcDblCmb.left + dxRow)));
+    moveCtrl(IDC_DOUBLE_CLICK_COMBO, rcDblCmb.left + dxRow, rcDblCmb.top + dyDbl, dblCmbW);
+
+    const int row5Bottom = (std::max)(static_cast<int>(y + rcDblLbl.Height()), static_cast<int>(rcDblCmb.top + dyDbl + rcDblCmb.Height()));
+    y = row5Bottom + theApp.DPI(8);
+    const CRect rcExeLbl = getRect(IDC_EXE_PATH_STATIC);
+    const CRect rcExeEdt = getRect(IDC_EXE_PATH_EDIT);
+    const CRect rcBrowse = getRect(IDC_BROWSE_BUTTON);
+    const int dyExe = y - rcExeLbl.top;
+    moveCtrl(IDC_EXE_PATH_STATIC, rcExeLbl.left + dxRow, rcExeLbl.top + dyExe);
+    int browseX = (std::min)(static_cast<int>(rcBrowse.left + dxRow), static_cast<int>(maxRowRight - rcBrowse.Width()));
+    int exeEdtX = rcExeEdt.left + dxRow;
+    int exeEdtW = (std::max)(theApp.DPI(60), browseX - exeEdtX - theApp.DPI(6));
+    moveCtrl(IDC_EXE_PATH_EDIT, exeEdtX, rcExeEdt.top + dyExe, exeEdtW);
+    moveCtrl(IDC_BROWSE_BUTTON, browseX, rcBrowse.top + dyExe);
+
+    const int cardBottom = (std::max)(static_cast<int>(y + rcExeLbl.Height()), static_cast<int>(rcBrowse.top + dyExe + rcBrowse.Height())) + theApp.DPI(12);
+    CRect rcGroup(cardLeft, cardTop, cardRight, cardBottom);
+    if (m_behavior_group.GetSafeHwnd() == NULL)
+    {
+        m_behavior_group.Create(L"Behavior & Interaction", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, rcGroup, this, static_cast<UINT>(IDC_STATIC));
+        m_behavior_group.SetFont(GetFont());
+        m_behavior_group.SetWindowPos(&wndBottom, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ModernUI::RegisterGroupBoxTag(m_behavior_group.GetSafeHwnd(), IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_BEHAVIOR_AND_INTERACTION");
+        ModernUI::StyleDialogControls(m_hWnd, ModernUI::GetWindowDpi(m_hWnd));
+    }
+    else
+    {
+        m_behavior_group.MoveWindow(&rcGroup);
+    }
+
+    m_content_height = cardBottom + theApp.DPI(12);
+    RefreshCardLayout();
+}
+
+int CMainWndSettingsDlg::ShowPage(int page)
+{
+    m_current_page = page;
+    ResetScrollPos();
+    EnableControl();
+    RefreshCardLayout();
+    return m_content_height;
 }
 
 

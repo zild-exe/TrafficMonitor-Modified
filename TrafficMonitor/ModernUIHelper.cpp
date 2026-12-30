@@ -153,28 +153,28 @@ namespace
 
         if (p.is_dark)
         {
-            p.bg_window = RGB(32, 32, 32);
+            p.bg_window = RGB(28, 28, 28);
             p.bg_card = RGB(43, 43, 43);
-            p.bg_card_alt = RGB(50, 50, 50);
-            p.bg_control = RGB(56, 56, 56);
-            p.bg_control_hover = RGB(68, 68, 68);
-            p.bg_control_pressed = RGB(48, 48, 48);
-            p.bg_control_disabled = RGB(40, 40, 40);
-            p.bg_tab_hover = RGB(47, 47, 47);
-            p.bg_tab_active = RGB(43, 43, 43);
-            p.border_subtle = RGB(76, 76, 80);
-            p.border_control = RGB(108, 108, 114);
-            p.text_primary = RGB(243, 243, 243);
+            p.bg_card_alt = RGB(48, 48, 48);
+            p.bg_control = RGB(55, 55, 55);
+            p.bg_control_hover = RGB(64, 64, 64);
+            p.bg_control_pressed = RGB(45, 45, 45);
+            p.bg_control_disabled = RGB(36, 36, 36);
+            p.bg_tab_hover = RGB(40, 40, 40);
+            p.bg_tab_active = RGB(45, 45, 45);
+            p.border_subtle = RGB(54, 54, 54);
+            p.border_control = RGB(74, 74, 74);
+            p.text_primary = RGB(245, 245, 245);
             p.text_secondary = RGB(184, 184, 184);
-            p.text_disabled = RGB(118, 118, 118);
+            p.text_disabled = RGB(115, 115, 115);
             p.accent_hover = ModernUI::BlendColor(p.accent, RGB(255, 255, 255), 0.12);
             p.accent_pressed = ModernUI::BlendColor(p.accent, RGB(0, 0, 0), 0.16);
             p.accent_text = (GetLuminance(p.accent) > 0.62) ? RGB(16, 16, 16) : RGB(255, 255, 255);
             p.link_color = ModernUI::BlendColor(p.accent, RGB(140, 220, 255), 0.50);
             p.list_selected_bg = ModernUI::BlendColor(p.bg_card, p.accent, 0.28);
-            p.card_header_bg = ModernUI::BlendColor(p.bg_card, RGB(28, 125, 225), 0.20);
-            p.card_header_border = RGB(76, 102, 130);
-            p.card_header_text = RGB(224, 240, 255);
+            p.card_header_bg = RGB(49, 49, 49);
+            p.card_header_border = RGB(58, 58, 58);
+            p.card_header_text = RGB(240, 240, 240);
         }
         else
         {
@@ -185,10 +185,10 @@ namespace
             p.bg_control_hover = RGB(245, 246, 248);
             p.bg_control_pressed = RGB(235, 237, 240);
             p.bg_control_disabled = RGB(245, 245, 245);
-            p.bg_tab_hover = RGB(232, 235, 240);
-            p.bg_tab_active = RGB(255, 255, 255);
-            p.border_subtle = RGB(182, 188, 198);
-            p.border_control = RGB(136, 144, 156);
+            p.bg_tab_hover = RGB(238, 238, 238);
+            p.bg_tab_active = RGB(233, 233, 233);
+            p.border_subtle = RGB(226, 226, 226);
+            p.border_control = RGB(180, 184, 190);
             p.text_primary = RGB(26, 26, 26);
             p.text_secondary = RGB(96, 98, 102);
             p.text_disabled = RGB(158, 160, 166);
@@ -197,9 +197,9 @@ namespace
             p.accent_text = (GetLuminance(p.accent) > 0.65) ? RGB(20, 20, 20) : RGB(255, 255, 255);
             p.link_color = p.accent;
             p.list_selected_bg = ModernUI::BlendColor(p.bg_card, p.accent, 0.16);
-            p.card_header_bg = ModernUI::BlendColor(p.bg_card, RGB(24, 130, 235), 0.12);
-            p.card_header_border = RGB(182, 202, 226);
-            p.card_header_text = RGB(18, 56, 98);
+            p.card_header_bg = RGB(248, 248, 248);
+            p.card_header_border = RGB(229, 229, 229);
+            p.card_header_text = RGB(26, 26, 26);
         }
         return p;
     }
@@ -318,7 +318,7 @@ namespace
             if (btnType == BS_PUSHBUTTON || btnType == BS_DEFPUSHBUTTON)
             {
                 const int ctrlId = GetDlgCtrlID(hWnd);
-                const bool isPrimary = (btnType == BS_DEFPUSHBUTTON) || (ctrlId == IDOK);
+                const bool isPrimary = (ctrlId == IDOK);
                 COLORREF fill = pal.bg_control;
                 COLORREF border = pal.border_control;
                 COLORREF txtColor = pal.text_primary;
@@ -590,15 +590,33 @@ namespace
             break;
         case WM_LBUTTONUP:
         case WM_CAPTURECHANGED:
+        case WM_CANCELMODE:
             if (pState && pState->pressed)
             {
                 pState->pressed = false;
                 InvalidateRect(hWnd, nullptr, FALSE);
             }
             break;
-        case WM_SETFOCUS:
         case WM_KILLFOCUS:
+            if (pState)
+                pState->pressed = false;
+            {
+                LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
+                InvalidateRect(hWnd, nullptr, FALSE);
+                return res;
+            }
         case WM_ENABLE:
+            if (pState && !wParam)
+            {
+                pState->hot = false;
+                pState->pressed = false;
+            }
+            {
+                LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
+                InvalidateRect(hWnd, nullptr, FALSE);
+                return res;
+            }
+        case WM_SETFOCUS:
         case WM_SETTEXT:
         case BM_SETCHECK:
         case BM_SETSTATE:
@@ -635,23 +653,25 @@ namespace
             const wchar_t* desc;
         };
         static constexpr Entry kEntries[] = {
-            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_COLOR_AND_FONT", L"Pick the font, size, and text colors used on the floating window." },
-            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_DISPLAY_TEXT", L"Customize stats labels, text layout, memory display, and hover tooltips." },
-            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_UNIT_SETTINGS", L"Choose Byte or bit units, fixed or auto speed scale, and unit visibility." },
+            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_COLOR_AND_FONT", L"Controls the font family, size, and text colors on the floating window. Enable per-item colors to style each stat separately." },
+            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_DISPLAY_TEXT", L"Controls how stat labels, spacing, and memory values appear on the floating window (for example, percentage vs. used or available RAM)." },
+            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_UNIT_SETTINGS", L"Determines whether network speeds use Byte (B/s) or bit (b/s), fixed or automatic scaling, and whether unit or % symbols are hidden." },
+            { IDD_MAIN_WND_SETTINGS_DIALOG, L"TXT_BEHAVIOR_AND_INTERACTION", L"Controls how the floating window behaves on screen (always on top, click-through, lock position, fullscreen auto-hide), hover tooltips, and double-click action." },
 
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_COLOR_AND_FONT", L"Set the taskbar font, colors, background transparency, and color presets." },
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_DISPLAY_SETTINGS", L"Pick which stats show on the taskbar, plus their labels, order, and spacing." },
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_UNIT_SETTINGS", L"Choose Byte or bit units, speed scale, and whether unit symbols are hidden." },
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_TASKBAR_WINDOW", L"Set taskbar widget position, display monitor, spacing, and double-click action." },
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_RESOURCE_USAGE_GRAPH", L"Turn on and customize the mini usage bars and speed graph on the taskbar." },
-            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_RENDERING_SETTINGS", L"Switch between GDI and Direct2D rendering and enable color emoji labels." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_COLOR_AND_FONT", L"Controls the taskbar font, text and background colors, transparency, and color presets." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_DISPLAY_SETTINGS", L"Chooses which stats appear on the taskbar, their labels, display order, alignment, spacing, and memory display format." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_UNIT_SETTINGS", L"Determines whether taskbar network speeds use Byte (B/s) or bit (b/s), fixed or automatic scaling, and whether unit or % symbols are hidden." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_TASKBAR_WINDOW", L"Controls where the taskbar widget sits, which monitor displays it, Windows 11 taskbar alignment, and double-click action." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_RESOURCE_USAGE_GRAPH", L"Turns on mini usage bars and network speed graphs on the taskbar and controls their scale, color, and bar/plot style." },
+            { IDD_TASKBAR_SETTINGS_DIALOG, L"TXT_RENDERING_SETTINGS", L"Determines how smoothly taskbar text is rendered versus how much memory it uses. Smoother modes look sharper on transparent taskbars." },
 
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_APPLICATION_SETTINGS", L"Set startup autorun, app updates, update source, and interface language." },
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_CONFIGURATION_AND_DATA_FILES", L"Choose where settings and history files are saved and open that folder." },
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_DISPLAY", L"Show or hide the system tray icon and switch between Light and Dark mode." },
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_NOTIFICATION_MESSAGE", L"Get alert popups when daily data usage, RAM, or temperatures pass a limit." },
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_HARDWARE_MONITORING", L"Enable temperature sensors and choose which CPU or drive sensor to track." },
-            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_ADVANCED", L"Select network adapters, CPU usage method, refresh speed, and manage plugins." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_APPLICATION_SETTINGS", L"Controls whether TrafficMonitor starts with Windows, checks for updates automatically, which update server it uses, and the UI language." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_CONFIGURATION_AND_DATA_FILES", L"Chooses whether settings and traffic history are saved in AppData or next to the program (portable mode), and opens that folder." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_DISPLAY", L"Controls system tray icon visibility and switches the Option Settings interface between Light and Dark mode." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_PLUGINS", L"Opens the plugin manager to enable, disable, inspect, or check updates for installed TrafficMonitor plugins (.dll files in the plugins folder)." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_NOTIFICATION_MESSAGE", L"Triggers popup alerts when daily data usage, RAM usage, or hardware temperatures exceed your chosen limits." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_HARDWARE_MONITORING", L"Turns temperature sensors on or off (CPU, GPU, disk, motherboard) and selects which drive or CPU core sensor to monitor. Disabled in Lite builds." },
+            { IDD_GENERAL_SETTINGS_DIALOG, L"TXT_ADVANCED", L"Chooses which network adapters to track, how CPU usage is measured, and how often readings refresh (in milliseconds)." },
 
             { IDD_SKIN_DIALOG, L"TXT_PREVIEW_GROUP_STATIC", L"Preview how the selected skin looks with its background and text layout." },
             { IDD_ICON_SELECT_DIALOG, L"TXT_PREVIEW", L"Preview how the selected tray icon looks on dark and light taskbars." }
@@ -868,7 +888,8 @@ namespace
                 int save = SaveDC(hdc);
                 ExcludeClipRect(hdc, rcClient.left, rcClient.top, rcClient.right, rcClient.bottom);
 
-                const bool isFocused = (GetFocus() == hWnd);
+                const bool isReadOnly = (style & ES_READONLY) != 0;
+                const bool isFocused = (GetFocus() == hWnd) && !isReadOnly;
                 const bool isEnabled = IsWindowEnabled(hWnd) != FALSE;
                 COLORREF bgFill = isEnabled ? pal.bg_control : pal.bg_control_disabled;
                 HBRUSH hBg = CreateSolidBrush(bgFill);
@@ -1664,6 +1685,7 @@ namespace ModernUI
     {
         if (!IsWindow(hWnd))
             return;
+        theApp.EnsureGdiplusInitialized();
         const auto& pal = GetPalette();
         auto& api = GetUxThemeApi();
         api.EnsureLoaded();
@@ -2261,7 +2283,7 @@ namespace ModernUI
                 g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
                 g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
 
-                const float radius = static_cast<float>(ScaleDPI(6, dpi));
+                const float radius = static_cast<float>(ScaleDPI(7, dpi));
                 Gdiplus::GraphicsPath cardPath;
                 BuildRoundedRect(cardPath,
                     static_cast<float>(card.rect.left),

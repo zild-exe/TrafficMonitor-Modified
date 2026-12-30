@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <vector>
 
 // CTabCtrlEx
@@ -16,6 +17,10 @@ public:
     CWnd* GetCurrentTab();
     void AdjustTabWindowSize();
     int GetHeaderHeight() const { return m_header_height; }
+    void SetSidebarMode(bool enable);
+    void SetSidebarHeader(LPCTSTR title, LPCTSTR subtitle, HICON hIcon = nullptr);
+    bool IsSidebarMode() const { return m_sidebar_mode; }
+    void SetOnTabChanged(std::function<void(int, CWnd*)> callback) { m_on_tab_changed = std::move(callback); }
 
 protected:
     void CalSubWindowSize();
@@ -31,7 +36,17 @@ protected:
     std::vector<CRect> m_hit_rects;
     int m_hover_tab{ -1 };
     int m_header_height{ 36 };
+    bool m_sidebar_mode{ false };
+    int m_sidebar_width{ 204 };
+    int m_page_title_height{ 48 };
+    CString m_sidebar_title;
+    CString m_sidebar_subtitle;
+    HICON m_sidebar_icon{ nullptr };
     CFont m_bold_font;
+    CFont m_title_font;
+    CFont m_header_font;
+    CFont m_subtitle_font;
+    std::function<void(int, CWnd*)> m_on_tab_changed;
 
 public:
 	afx_msg BOOL OnTcnSelchange(NMHDR *pNMHDR, LRESULT *pResult);

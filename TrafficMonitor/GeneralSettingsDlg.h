@@ -54,11 +54,29 @@ protected:
     CButton m_plugin_manager_btn;
     CButton m_select_connection_btn;
     CComboBox2 m_ui_theme_combo;
+    CButton m_plugins_group;
+
+    struct CtrlSnap
+    {
+        HWND hwnd{};
+        CRect rect;
+        int group_idx{ -1 };
+    };
+    std::vector<CtrlSnap> m_ctrl_snaps;
+    std::vector<CRect> m_group_rects;
+    std::vector<int> m_group_pages;
+    int m_plugins_group_idx{ -1 };
+    int m_adv_group_idx{ -1 };
+    int m_adv_trimmed_bottom{ 0 };
+    int m_top_anchor_y{ 0 };
 
     virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
 
     //设置控件的启用和禁用
     void SetControlEnable();
+    void CaptureLayoutSnapshot();
+    virtual void GetPageControls(int page, std::vector<HWND>& out) const override;
+    virtual int ShowPage(int page) override;
 
     virtual void SetControlMouseWheelEnable(bool enable) override;
     virtual void OnSettingsApplied() override;
@@ -75,6 +93,7 @@ protected:
 
     DECLARE_MESSAGE_MAP()
 public:
+    virtual void InitPageLayout() override;
     virtual BOOL OnInitDialog();
     afx_msg void OnBnClickedCheckNowButton();
     afx_msg void OnBnClickedCheckUpdateCheck();
