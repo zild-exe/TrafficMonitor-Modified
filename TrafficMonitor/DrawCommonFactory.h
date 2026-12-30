@@ -24,12 +24,12 @@ using UniqueIDrawBuffer = std::unique_ptr<void, StackObjectDeleter<IDrawBuffer>>
  * @brief 新增渲染器类型后，将新类型写到下面类型的模板参数中
  *
  */
-using DrawCommonUnionStorage = AlignedUnionStorage<CDrawCommon, CTaskBarDlgDrawCommon>;
+using DrawCommonUnionStorage = AlignedUnionStorage<CDrawCommon, CTaskBarDlgDrawCommon, CTaskBarAlphaDrawCommon>;
 /**
  * @brief 新增缓冲器（即析构时提交窗口绘制内容到系统的对象）类型后，将新类型写入到下面类型的模板参数中
  *
  */
-using DrawBufferUnionStorage = AlignedUnionStorage<CDrawDoubleBuffer, CTaskBarDlgDrawBuffer, CTaskBarDlgDrawBufferUseDComposition>;
+using DrawBufferUnionStorage = AlignedUnionStorage<CDrawDoubleBuffer, CTaskBarDlgDrawBuffer, CTaskBarDlgDrawBufferUseDComposition, CTaskBarAlphaDrawBuffer>;
 struct InvolvedDrawCommonStorages
 {
     DrawBufferUnionStorage m_draw_buffer_union_storage{};

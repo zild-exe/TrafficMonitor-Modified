@@ -117,6 +117,30 @@ void CTaskBarDlg::ShowInfo(CDC* pDC)
                   p_draw_common->SetFont(&m_font);
                   p_draw_common->SetBackColor(theApp.m_taskbar_data.back_color);
               }},
+             {DrawCommonHelper::RenderType::GDI_ALPHA,
+              [&](IDrawBuffer* p_draw_buffer_interface, IDrawCommon* p_draw_common_interface)
+              {
+                  auto p_draw_buffer = static_cast<CTaskBarAlphaDrawBuffer*>(p_draw_buffer_interface);
+                  auto p_draw_common = static_cast<CTaskBarAlphaDrawCommon*>(p_draw_common_interface);
+
+                  EmplaceAt(p_draw_buffer, current_hwnd, CSize(draw_rect.Width(), draw_rect.Height()));
+                  EmplaceAt(p_draw_common);
+                  p_draw_common->Create(*p_draw_buffer, false);
+                  p_draw_common->SetFont(&m_font);
+                  p_draw_common->SetBackColor(theApp.m_taskbar_data.back_color);
+              }},
+             {DrawCommonHelper::RenderType::DIRECT_WRITE,
+              [&](IDrawBuffer* p_draw_buffer_interface, IDrawCommon* p_draw_common_interface)
+              {
+                  auto p_draw_buffer = static_cast<CTaskBarAlphaDrawBuffer*>(p_draw_buffer_interface);
+                  auto p_draw_common = static_cast<CTaskBarAlphaDrawCommon*>(p_draw_common_interface);
+
+                  EmplaceAt(p_draw_buffer, current_hwnd, CSize(draw_rect.Width(), draw_rect.Height()));
+                  EmplaceAt(p_draw_common);
+                  p_draw_common->Create(*p_draw_buffer, true);
+                  p_draw_common->SetFont(&m_font);
+                  p_draw_common->SetBackColor(theApp.m_taskbar_data.back_color);
+              }},
              {DrawCommonHelper::RenderType::D2D1_WITH_DCOMPOSITION,
               [&](IDrawBuffer* p_draw_buffer_interface, IDrawCommon* p_draw_common_interface)
               {
@@ -495,15 +519,29 @@ void CTaskBarDlg::MoveWindow(CRect rect)
 void CTaskBarDlg::DisableRenderFeatureIfNecessary(CSupportedRenderEnums& ref_supported_render_enums)
 {
     bool is_transparent = theApp.m_taskbar_data.IsTaskbarTransparent();
-    // UpdateLayeredWindowIndirect失败则禁用D2D
-    if (theApp.m_taskbar_data.update_layered_window_error_code)
-    {
-        ref_supported_render_enums.DisableD2D1();
-    }
-    // 不符合条件则启用Default（MFC）
-    if (!is_transparent || theApp.m_taskbar_data.auto_set_background_color || theApp.m_taskbar_data.disable_d2d)
+    if (!is_transparent || theApp.m_taskbar_data.auto_set_background_color)
     {
         ref_supported_render_enums.EnableDefaultOnly();
+        return;
+    }
+    switch (theApp.m_taskbar_data.render_mode)
+    {
+    case TaskBarSettingData::TaskbarRenderMode::GDI_ALPHA:
+        ref_supported_render_enums.EnableGdiAlphaOnly();
+        break;
+    case TaskBarSettingData::TaskbarRenderMode::DIRECT_WRITE:
+        ref_supported_render_enums.EnableDirectWriteOnly();
+        break;
+    case TaskBarSettingData::TaskbarRenderMode::DIRECT2D:
+        if (theApp.m_taskbar_data.update_layered_window_error_code)
+            ref_supported_render_enums.DisableD2D1();
+        if (theApp.m_taskbar_data.disable_d2d)
+            ref_supported_render_enums.EnableDefaultOnly();
+        break;
+    case TaskBarSettingData::TaskbarRenderMode::GDI:
+    default:
+        ref_supported_render_enums.EnableDefaultOnly();
+        break;
     }
 }
 
@@ -589,7 +627,9 @@ void CTaskBarDlg::ApplyWindowTransparentColor()
             // D2D绘图并使用DComposition混合，不设置任何属性
             break;
         case RenderType::D2D1:
-            // D2D绘图直接使用alpha混合，只设置 WS_EX_LAYERED
+        case RenderType::GDI_ALPHA:
+        case RenderType::DIRECT_WRITE:
+            // 直接使用alpha混合（ULW_ALPHA），只设置 WS_EX_LAYERED
             SetWindowLong(m_hWnd, GWL_EXSTYLE, GetWindowLong(m_hWnd, GWL_EXSTYLE) | WS_EX_LAYERED);
             break;
         case RenderType::DEFAULT:

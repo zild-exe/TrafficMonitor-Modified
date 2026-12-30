@@ -324,9 +324,17 @@ struct TaskBarSettingData : public PublicSettingData
     bool graph_color_following_system{ false }; //占用图颜色跟随系统主题色
     COLORREF GetUsageGraphColor() const;    //获取占用图的颜色
 
-    bool disable_d2d{ false };//是否禁用d2d绘图
+    bool disable_d2d{ true };//是否禁用d2d绘图
+    enum class TaskbarRenderMode
+    {
+        GDI = 0,
+        GDI_ALPHA = 1,
+        DIRECT_WRITE = 2,
+        DIRECT2D = 3
+    };
+    TaskbarRenderMode render_mode{ TaskbarRenderMode::DIRECT_WRITE };
     DWORD update_layered_window_error_code{0}; // 使用D2D1渲染时，UpdateLayeredWindowIndirect失败的错误代码，会在关闭任务栏窗口时被重置为0
-    bool enable_colorful_emoji{ true };       //是否显示彩色emoji
+    bool enable_colorful_emoji{ false };       //是否显示彩色emoji
 
     bool is_windows_web_experience_detected{ false }; //是否检测到Windows Web Experience小组件安装信息
 };

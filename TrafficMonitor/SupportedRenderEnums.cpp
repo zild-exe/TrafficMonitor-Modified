@@ -1,22 +1,38 @@
 ﻿#include "stdafx.h"
 #include "SupportedRenderEnums.h"
 #include "TaskBarDlgDrawCommon.h"
+#include "TrafficMonitor.h"
 
 CSupportedRenderEnums::CSupportedRenderEnums()
 {
-    if (CDCompositionSupport::CheckSupport() && CDxgi1Support2::CheckSupport())
+    if (theApp.m_taskbar_data.render_mode == TaskBarSettingData::TaskbarRenderMode::DIRECT2D)
     {
-        m_enums[D2D1_WITH_DCOMPOSITION_INDEX] = true;
-    }
-    if (CTaskBarDlgDrawCommonSupport::CheckSupport())
-    {
-        m_enums[D2D1_INDEX] = true;
+        if (CDCompositionSupport::CheckSupport() && CDxgi1Support2::CheckSupport())
+        {
+            m_enums[D2D1_WITH_DCOMPOSITION_INDEX] = true;
+        }
+        if (CTaskBarDlgDrawCommonSupport::CheckSupport())
+        {
+            m_enums[D2D1_INDEX] = true;
+        }
     }
 }
 
 void CSupportedRenderEnums::EnableDefaultOnly() noexcept
 {
     m_enums = decltype(m_enums){1};
+}
+
+void CSupportedRenderEnums::EnableGdiAlphaOnly() noexcept
+{
+    m_enums.reset();
+    m_enums[GDI_ALPHA_INDEX] = true;
+}
+
+void CSupportedRenderEnums::EnableDirectWriteOnly() noexcept
+{
+    m_enums.reset();
+    m_enums[DIRECT_WRITE_INDEX] = true;
 }
 
 void CSupportedRenderEnums::DisableD2D1() noexcept
@@ -37,6 +53,10 @@ auto CSupportedRenderEnums::GetAutoFitEnum() const noexcept
     }
     switch (i)
     {
+    case DIRECT_WRITE_INDEX:
+        return DrawCommonHelper::RenderType::DIRECT_WRITE;
+    case GDI_ALPHA_INDEX:
+        return DrawCommonHelper::RenderType::GDI_ALPHA;
     case D2D1_INDEX:
         return DrawCommonHelper::RenderType::D2D1;
     case D2D1_WITH_DCOMPOSITION_INDEX:

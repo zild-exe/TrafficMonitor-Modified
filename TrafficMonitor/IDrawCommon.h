@@ -62,6 +62,10 @@ namespace DrawCommonHelper
     {
         // 使用GDI
         DEFAULT,
+        // GDI + 32-bit DIB premultiplied alpha (ULW_ALPHA)
+        GDI_ALPHA,
+        // DirectWrite-only (dwrite.dll, no D2D1/D3D10/DXGI/DComp) + ULW_ALPHA
+        DIRECT_WRITE,
         // 如果支持，使用D2D1
         D2D1,
         // 如果系统大于win8.1，则在使用D2D1时利用DirectComposition呈现结果

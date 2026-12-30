@@ -5,16 +5,20 @@
 class CSupportedRenderEnums
 {
 private:
-    std::bitset<3> m_enums{1};
+    std::bitset<5> m_enums{1};
 
 public:
     constexpr static std::size_t DEFAULT_INDEX = 0;
     constexpr static std::size_t D2D1_WITH_DCOMPOSITION_INDEX = 1;
     constexpr static std::size_t D2D1_INDEX = 2;
+    constexpr static std::size_t GDI_ALPHA_INDEX = 3;
+    constexpr static std::size_t DIRECT_WRITE_INDEX = 4;
 
     CSupportedRenderEnums();
     ~CSupportedRenderEnums() = default;
     void EnableDefaultOnly() noexcept;
+    void EnableGdiAlphaOnly() noexcept;
+    void EnableDirectWriteOnly() noexcept;
     void DisableD2D1() noexcept;
     /**
      * @brief 根据D2D1 > D2D1_WITH_DCOMPOSITION > DEFAULT的顺序返回枚举

@@ -142,3 +142,68 @@ namespace DrawCommonHelper
     //使用了UpdateLayeredWindow后，使用GDI绘制的文本也会变得透明，此函数会遍历bitmap中alpha值为0，但是不在alpha_points中的像素，将其修正为正确的alpha值
     void FixBitmapTextAlpha(HBITMAP hBitmap, BYTE alpha, const std::set<Point>& alpha_points);
 };
+
+// 32-bit premultiplied BGRA DIB buffer presented via UpdateLayeredWindow(ULW_ALPHA).
+class CTaskBarAlphaDrawBuffer final : public IDrawBuffer
+{
+public:
+    CTaskBarAlphaDrawBuffer(HWND hwnd, CSize size);
+    ~CTaskBarAlphaDrawBuffer();
+
+    HDC GetMemDC() const { return m_memDC; }
+    uint32_t* GetBits() const { return m_bits; }
+    int GetWidth() const { return m_width; }
+    int GetHeight() const { return m_height; }
+
+private:
+    HWND m_hwnd{};
+    HDC m_memDC{};
+    HBITMAP m_dib{};
+    HGDIOBJ m_oldBmp{};
+    uint32_t* m_bits{};
+    int m_width{};
+    int m_height{};
+};
+
+// Lightweight taskbar renderer supporting:
+// - GDI + 32-bit DIB ULW_ALPHA (zero extra DLLs)
+// - DirectWrite-only (lazy-loads dwrite.dll only, no D2D1/D3D10/DXGI/DComp) + ULW_ALPHA
+class CTaskBarAlphaDrawCommon final : public IDrawCommon
+{
+public:
+    CTaskBarAlphaDrawCommon() = default;
+    ~CTaskBarAlphaDrawCommon() override = default;
+
+    void Create(CTaskBarAlphaDrawBuffer& buffer, bool use_dwrite);
+
+    void SetBackColor(COLORREF back_color, BYTE alpha = 255) override { m_back_color = back_color; m_back_alpha = alpha; }
+    void SetFont(CFont* pfont) override;
+    void SetTextColor(const COLORREF color, BYTE alpha = 255) override { m_text_color = color; m_text_alpha = alpha; }
+    void DrawWindowText(CRect rect, LPCTSTR lpszString, COLORREF color, Alignment align = Alignment::LEFT, bool draw_back_ground = false, bool multi_line = false, BYTE alpha = 255) override;
+    void SetDrawRect(CRect rect) override;
+    void FillRect(CRect rect, COLORREF color, BYTE alpha = 255) override;
+    void DrawRectOutLine(CRect rect, COLORREF color, int width = 1, bool dot_line = false, BYTE alpha = 255) override;
+    void DrawLine(CPoint start_point, int height, COLORREF color, BYTE alpha = 255) override;
+    void DrawBitmap(HBITMAP hbitmap, CPoint start_point, CSize size, StretchMode stretch_mode = StretchMode::STRETCH, BYTE alpha = 255) override;
+    int GetTextWidth(LPCTSTR lpszString) override;
+    CDC* GetDC() override { return nullptr; }
+
+private:
+    void BlendPixel(int x, int y, BYTE r, BYTE g, BYTE b, BYTE a);
+    void DrawTextGdiAlpha(const CRect& rect, LPCTSTR text, COLORREF color, Alignment align, bool multi_line, BYTE alpha);
+    bool DrawTextDirectWrite(const CRect& rect, LPCTSTR text, COLORREF color, Alignment align, bool multi_line, BYTE alpha);
+
+    HDC m_memDC{};
+    uint32_t* m_bits{};
+    int m_width{};
+    int m_height{};
+    CRect m_clip_rect;
+    HFONT m_font{};
+    LOGFONTW m_logfont{};
+    bool m_has_logfont{ false };
+    COLORREF m_back_color{};
+    BYTE m_back_alpha{ 255 };
+    COLORREF m_text_color{ RGB(255, 255, 255) };
+    BYTE m_text_alpha{ 255 };
+    bool m_use_dwrite{ false };
+};

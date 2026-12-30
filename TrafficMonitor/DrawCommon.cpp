@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "DrawCommon.h"
 #include "TrafficMonitor.h"
+#include <dwrite.h>
+#include <dwrite_1.h>
+#include <wrl/client.h>
+#include <cmath>
 
 CDrawCommon::CDrawCommon()
 {
@@ -390,4 +394,610 @@ void DrawCommonHelper::FixBitmapTextAlpha(HBITMAP hBitmap, BYTE alpha, const std
 
     SetDIBits(hdc, hBitmap, 0, height, pixels.data(), &bmpInfo, DIB_RGB_COLORS);
     DeleteDC(hdc);
+}
+
+namespace
+{
+    inline uint32_t PremultiplyBGRA(BYTE r, BYTE g, BYTE b, BYTE a)
+    {
+        uint32_t pb = (static_cast<uint32_t>(b) * a + 127) / 255;
+        uint32_t pg = (static_cast<uint32_t>(g) * a + 127) / 255;
+        uint32_t pr = (static_cast<uint32_t>(r) * a + 127) / 255;
+        return pb | (pg << 8) | (pr << 16) | (static_cast<uint32_t>(a) << 24);
+    }
+
+    inline uint32_t SrcOverBGRA(uint32_t dst, BYTE sr, BYTE sg, BYTE sb, BYTE sa)
+    {
+        if (sa == 0)
+            return dst;
+        if (sa == 255)
+            return PremultiplyBGRA(sr, sg, sb, 255);
+        uint32_t db = dst & 0xFF;
+        uint32_t dg = (dst >> 8) & 0xFF;
+        uint32_t dr = (dst >> 16) & 0xFF;
+        uint32_t da = (dst >> 24) & 0xFF;
+        uint32_t inv = 255 - sa;
+        uint32_t ob = (static_cast<uint32_t>(sb) * sa + db * inv + 127) / 255;
+        uint32_t og = (static_cast<uint32_t>(sg) * sa + dg * inv + 127) / 255;
+        uint32_t or_ = (static_cast<uint32_t>(sr) * sa + dr * inv + 127) / 255;
+        uint32_t oa = sa + (da * inv + 127) / 255;
+        if (oa > 255) oa = 255;
+        return ob | (og << 8) | (or_ << 16) | (oa << 24);
+    }
+
+    struct DWriteState
+    {
+        HMODULE hModule{};
+        Microsoft::WRL::ComPtr<IDWriteFactory> factory;
+        Microsoft::WRL::ComPtr<IDWriteGdiInterop> gdiInterop;
+        Microsoft::WRL::ComPtr<IDWriteBitmapRenderTarget> target;
+        int targetW{};
+        int targetH{};
+        HDC readDC{};
+        HBITMAP readDib{};
+        HGDIOBJ readOldBmp{};
+        uint32_t* readBits{};
+        int readW{};
+        int readH{};
+        bool triedLoad{ false };
+
+        ~DWriteState()
+        {
+            if (readDC)
+            {
+                if (readOldBmp) ::SelectObject(readDC, readOldBmp);
+                ::DeleteDC(readDC);
+            }
+            if (readDib)
+                ::DeleteObject(readDib);
+        }
+
+        bool EnsureReadBuffer(HDC refDC, int w, int h)
+        {
+            if (w <= 0 || h <= 0)
+                return false;
+            if (readDC && readDib && readBits && readW >= w && readH >= h)
+                return true;
+            if (readDC)
+            {
+                if (readOldBmp) ::SelectObject(readDC, readOldBmp);
+                ::DeleteDC(readDC);
+                readDC = nullptr;
+                readOldBmp = nullptr;
+            }
+            if (readDib) { ::DeleteObject(readDib); readDib = nullptr; readBits = nullptr; }
+            int newW = (std::max)(w, readW);
+            int newH = (std::max)(h, readH);
+            readDC = ::CreateCompatibleDC(refDC);
+            if (!readDC)
+                return false;
+            BITMAPINFO bmi{};
+            bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bmi.bmiHeader.biWidth = newW;
+            bmi.bmiHeader.biHeight = -newH; // Always top-down
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = BI_RGB;
+            void* pBits = nullptr;
+            readDib = ::CreateDIBSection(readDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+            if (!readDib || !pBits)
+            {
+                if (readDib) { ::DeleteObject(readDib); readDib = nullptr; }
+                ::DeleteDC(readDC);
+                readDC = nullptr;
+                return false;
+            }
+            readOldBmp = ::SelectObject(readDC, readDib);
+            readBits = static_cast<uint32_t*>(pBits);
+            readW = newW;
+            readH = newH;
+            return true;
+        }
+
+        Microsoft::WRL::ComPtr<IDWriteTextFormat> cachedFormat;
+        std::wstring cachedFace;
+        float cachedSize{};
+        int cachedWeight{};
+        bool cachedItalic{};
+
+        bool EnsureReady()
+        {
+            if (factory && gdiInterop)
+                return true;
+            if (triedLoad)
+                return false;
+            triedLoad = true;
+            hModule = ::LoadLibraryW(L"dwrite.dll");
+            if (!hModule)
+                return false;
+            using PfnDWriteCreateFactory = HRESULT(WINAPI*)(DWRITE_FACTORY_TYPE, REFIID, IUnknown**);
+            auto pCreate = reinterpret_cast<PfnDWriteCreateFactory>(::GetProcAddress(hModule, "DWriteCreateFactory"));
+            if (!pCreate)
+                return false;
+            IUnknown* pUnk = nullptr;
+            if (FAILED(pCreate(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &pUnk)) || !pUnk)
+                return false;
+            pUnk->QueryInterface(IID_PPV_ARGS(&factory));
+            pUnk->Release();
+            if (!factory)
+                return false;
+            if (FAILED(factory->GetGdiInterop(&gdiInterop)) || !gdiInterop)
+                return false;
+            return true;
+        }
+
+        IDWriteTextFormat* GetTextFormat(const LOGFONTW& lf)
+        {
+            if (!EnsureReady())
+                return nullptr;
+            std::wstring face = lf.lfFaceName[0] ? lf.lfFaceName : L"Segoe UI";
+            float sz = static_cast<float>(lf.lfHeight < 0 ? -lf.lfHeight : (lf.lfHeight > 0 ? lf.lfHeight : 12));
+            int weight = (lf.lfWeight > 0) ? lf.lfWeight : FW_NORMAL;
+            bool italic = (lf.lfItalic != 0);
+            if (cachedFormat && cachedFace == face && cachedSize == sz && cachedWeight == weight && cachedItalic == italic)
+                return cachedFormat.Get();
+
+            cachedFormat.Reset();
+            DWRITE_FONT_WEIGHT dwWeight = static_cast<DWRITE_FONT_WEIGHT>(weight);
+            DWRITE_FONT_STYLE dwStyle = italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL;
+            if (FAILED(factory->CreateTextFormat(face.c_str(), nullptr, dwWeight, dwStyle, DWRITE_FONT_STRETCH_NORMAL, sz, L"", &cachedFormat)))
+                return nullptr;
+            cachedFace = face;
+            cachedSize = sz;
+            cachedWeight = weight;
+            cachedItalic = italic;
+            return cachedFormat.Get();
+        }
+
+        IDWriteBitmapRenderTarget* GetRenderTarget(HDC refDC, int w, int h)
+        {
+            if (!EnsureReady() || w <= 0 || h <= 0)
+                return nullptr;
+            if (!target || targetW < w || targetH < h)
+            {
+                int newW = (std::max)(w, targetW);
+                int newH = (std::max)(h, targetH);
+                target.Reset();
+                if (FAILED(gdiInterop->CreateBitmapRenderTarget(refDC, newW, newH, &target)) || !target)
+                    return nullptr;
+                targetW = newW;
+                targetH = newH;
+                target->SetPixelsPerDip(1.0f);
+                Microsoft::WRL::ComPtr<IDWriteBitmapRenderTarget1> target1;
+                if (SUCCEEDED(target.As(&target1)) && target1)
+                    target1->SetTextAntialiasMode(DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            }
+            return target.Get();
+        }
+    };
+
+    DWriteState& GetDWriteState()
+    {
+        static DWriteState state;
+        return state;
+    }
+
+    class CAlphaGlyphRenderer final : public IDWriteTextRenderer
+    {
+    public:
+        CAlphaGlyphRenderer(IDWriteBitmapRenderTarget* target, IDWriteRenderingParams* params)
+            : m_target(target), m_params(params) {}
+
+        ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
+        ULONG STDMETHODCALLTYPE Release() override { return 1; }
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject) override
+        {
+            if (riid == __uuidof(IDWriteTextRenderer) || riid == __uuidof(IDWritePixelSnapping) || riid == __uuidof(IUnknown))
+            {
+                *ppvObject = this;
+                return S_OK;
+            }
+            *ppvObject = nullptr;
+            return E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE IsPixelSnappingDisabled(void*, BOOL* isDisabled) override
+        {
+            *isDisabled = FALSE;
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE GetCurrentTransform(void*, DWRITE_MATRIX* transform) override
+        {
+            *transform = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE GetPixelsPerDip(void*, FLOAT* pixelsPerDip) override
+        {
+            *pixelsPerDip = 1.0f;
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE DrawGlyphRun(void*, FLOAT baselineOriginX, FLOAT baselineOriginY,
+            DWRITE_MEASURING_MODE measuringMode, DWRITE_GLYPH_RUN const* glyphRun,
+            DWRITE_GLYPH_RUN_DESCRIPTION const*, IUnknown*) override
+        {
+            return m_target->DrawGlyphRun(baselineOriginX, baselineOriginY, measuringMode, glyphRun, m_params, RGB(255, 255, 255), nullptr);
+        }
+        HRESULT STDMETHODCALLTYPE DrawUnderline(void*, FLOAT, FLOAT, DWRITE_UNDERLINE const*, IUnknown*) override { return S_OK; }
+        HRESULT STDMETHODCALLTYPE DrawStrikethrough(void*, FLOAT, FLOAT, DWRITE_STRIKETHROUGH const*, IUnknown*) override { return S_OK; }
+        HRESULT STDMETHODCALLTYPE DrawInlineObject(void*, FLOAT, FLOAT, IDWriteInlineObject*, BOOL, BOOL, IUnknown*) override { return S_OK; }
+
+    private:
+        IDWriteBitmapRenderTarget* m_target;
+        IDWriteRenderingParams* m_params;
+    };
+}
+
+CTaskBarAlphaDrawBuffer::CTaskBarAlphaDrawBuffer(HWND hwnd, CSize size)
+    : m_hwnd(hwnd), m_width(size.cx), m_height(size.cy)
+{
+    if (m_width <= 0 || m_height <= 0)
+        return;
+
+    m_memDC = ::CreateCompatibleDC(nullptr);
+    if (!m_memDC)
+        return;
+
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = m_width;
+    bmi.bmiHeader.biHeight = -m_height;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    void* pBits = nullptr;
+    m_dib = ::CreateDIBSection(m_memDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+    if (!m_dib || !pBits)
+    {
+        if (m_dib) { ::DeleteObject(m_dib); m_dib = nullptr; }
+        ::DeleteDC(m_memDC);
+        m_memDC = nullptr;
+        return;
+    }
+    m_bits = static_cast<uint32_t*>(pBits);
+    m_oldBmp = ::SelectObject(m_memDC, m_dib);
+
+    // Initialize to alpha=1 black so transparent pixels still receive taskbar mouse clicks.
+    const size_t total = static_cast<size_t>(m_width) * static_cast<size_t>(m_height);
+    for (size_t i = 0; i < total; ++i)
+        m_bits[i] = 0x01000000u;
+}
+
+CTaskBarAlphaDrawBuffer::~CTaskBarAlphaDrawBuffer()
+{
+    if (m_memDC && m_dib && m_hwnd && ::IsWindow(m_hwnd))
+    {
+        HDC hdcScreen = ::GetDC(nullptr);
+        if (hdcScreen)
+        {
+            SIZE sz{ m_width, m_height };
+            POINT ptSrc{ 0, 0 };
+            BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+            ::UpdateLayeredWindow(m_hwnd, hdcScreen, nullptr, &sz, m_memDC, &ptSrc, 0, &bf, ULW_ALPHA);
+            ::ReleaseDC(nullptr, hdcScreen);
+        }
+    }
+    if (m_memDC)
+    {
+        if (m_oldBmp) ::SelectObject(m_memDC, m_oldBmp);
+        ::DeleteDC(m_memDC);
+    }
+    if (m_dib)
+        ::DeleteObject(m_dib);
+}
+
+void CTaskBarAlphaDrawCommon::Create(CTaskBarAlphaDrawBuffer& buffer, bool use_dwrite)
+{
+    m_memDC = buffer.GetMemDC();
+    m_bits = buffer.GetBits();
+    m_width = buffer.GetWidth();
+    m_height = buffer.GetHeight();
+    m_clip_rect = CRect(0, 0, m_width, m_height);
+    m_use_dwrite = use_dwrite;
+}
+
+void CTaskBarAlphaDrawCommon::SetFont(CFont* pfont)
+{
+    m_font = pfont ? static_cast<HFONT>(pfont->GetSafeHandle()) : nullptr;
+    m_has_logfont = false;
+    if (m_font)
+    {
+        if (m_memDC)
+            ::SelectObject(m_memDC, m_font);
+        if (::GetObjectW(m_font, sizeof(LOGFONTW), &m_logfont) == sizeof(LOGFONTW))
+            m_has_logfont = true;
+    }
+}
+
+void CTaskBarAlphaDrawCommon::SetDrawRect(CRect rect)
+{
+    CRect bounds(0, 0, m_width, m_height);
+    m_clip_rect.IntersectRect(bounds, rect);
+}
+
+void CTaskBarAlphaDrawCommon::BlendPixel(int x, int y, BYTE r, BYTE g, BYTE b, BYTE a)
+{
+    if (!m_bits || a == 0)
+        return;
+    if (x < m_clip_rect.left || x >= m_clip_rect.right || y < m_clip_rect.top || y >= m_clip_rect.bottom)
+        return;
+    uint32_t& dst = m_bits[static_cast<size_t>(y) * m_width + x];
+    dst = SrcOverBGRA(dst, r, g, b, a);
+}
+
+void CTaskBarAlphaDrawCommon::FillRect(CRect rect, COLORREF color, BYTE alpha)
+{
+    if (!m_bits)
+        return;
+    CRect r;
+    if (!r.IntersectRect(rect, m_clip_rect))
+        return;
+    BYTE cr = GetRValue(color), cg = GetGValue(color), cb = GetBValue(color);
+    for (int y = r.top; y < r.bottom; ++y)
+    {
+        uint32_t* row = m_bits + static_cast<size_t>(y) * m_width;
+        for (int x = r.left; x < r.right; ++x)
+            row[x] = SrcOverBGRA(row[x], cr, cg, cb, alpha);
+    }
+}
+
+void CTaskBarAlphaDrawCommon::DrawRectOutLine(CRect rect, COLORREF color, int width, bool dot_line, BYTE alpha)
+{
+    if (!m_bits || rect.IsRectEmpty() || width <= 0)
+        return;
+    BYTE cr = GetRValue(color), cg = GetGValue(color), cb = GetBValue(color);
+    for (int i = 0; i < width; ++i)
+    {
+        int l = rect.left + i, r = rect.right - 1 - i;
+        int t = rect.top + i, b = rect.bottom - 1 - i;
+        if (l > r || t > b) break;
+        for (int x = l; x <= r; ++x)
+        {
+            if (!dot_line || ((x - l) % 4 < 2))
+            {
+                BlendPixel(x, t, cr, cg, cb, alpha);
+                BlendPixel(x, b, cr, cg, cb, alpha);
+            }
+        }
+        for (int y = t; y <= b; ++y)
+        {
+            if (!dot_line || ((y - t) % 4 < 2))
+            {
+                BlendPixel(l, y, cr, cg, cb, alpha);
+                BlendPixel(r, y, cr, cg, cb, alpha);
+            }
+        }
+    }
+}
+
+void CTaskBarAlphaDrawCommon::DrawLine(CPoint start_point, int height, COLORREF color, BYTE alpha)
+{
+    if (!m_bits || height <= 0)
+        return;
+    BYTE cr = GetRValue(color), cg = GetGValue(color), cb = GetBValue(color);
+    for (int y = start_point.y; y < start_point.y + height; ++y)
+        BlendPixel(start_point.x, y, cr, cg, cb, alpha);
+}
+
+void CTaskBarAlphaDrawCommon::DrawBitmap(HBITMAP hbitmap, CPoint start_point, CSize size, StretchMode, BYTE alpha)
+{
+    if (!m_bits || !hbitmap || size.cx <= 0 || size.cy <= 0)
+        return;
+    BITMAP bm{};
+    if (!::GetObjectW(hbitmap, sizeof(bm), &bm) || bm.bmWidth <= 0 || bm.bmHeight <= 0)
+        return;
+
+    HDC srcDC = ::CreateCompatibleDC(m_memDC);
+    HDC tmpDC = ::CreateCompatibleDC(m_memDC);
+    if (!srcDC || !tmpDC)
+    {
+        if (srcDC) ::DeleteDC(srcDC);
+        if (tmpDC) ::DeleteDC(tmpDC);
+        return;
+    }
+
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = size.cx;
+    bmi.bmiHeader.biHeight = -size.cy;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* pBits = nullptr;
+    HBITMAP tmpDib = ::CreateDIBSection(tmpDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+    if (tmpDib && pBits)
+    {
+        HGDIOBJ oldSrc = ::SelectObject(srcDC, hbitmap);
+        HGDIOBJ oldTmp = ::SelectObject(tmpDC, tmpDib);
+        ::SetStretchBltMode(tmpDC, HALFTONE);
+        ::StretchBlt(tmpDC, 0, 0, size.cx, size.cy, srcDC, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+        uint32_t* px = static_cast<uint32_t*>(pBits);
+        for (int y = 0; y < size.cy; ++y)
+        {
+            for (int x = 0; x < size.cx; ++x)
+            {
+                uint32_t c = px[static_cast<size_t>(y) * size.cx + x];
+                BYTE sb = static_cast<BYTE>(c & 0xFF);
+                BYTE sg = static_cast<BYTE>((c >> 8) & 0xFF);
+                BYTE sr = static_cast<BYTE>((c >> 16) & 0xFF);
+                BlendPixel(start_point.x + x, start_point.y + y, sr, sg, sb, alpha);
+            }
+        }
+        ::SelectObject(tmpDC, oldTmp);
+        ::SelectObject(srcDC, oldSrc);
+        ::DeleteObject(tmpDib);
+    }
+    ::DeleteDC(tmpDC);
+    ::DeleteDC(srcDC);
+}
+
+void CTaskBarAlphaDrawCommon::DrawTextGdiAlpha(const CRect& rect, LPCTSTR text, COLORREF color, Alignment align, bool multi_line, BYTE alpha)
+{
+    int w = rect.Width(), h = rect.Height();
+    if (!m_bits || w <= 0 || h <= 0 || !text || !*text)
+        return;
+
+    HDC tmpDC = ::CreateCompatibleDC(m_memDC);
+    if (!tmpDC)
+        return;
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = -h;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* pBits = nullptr;
+    HBITMAP dib = ::CreateDIBSection(tmpDC, &bmi, DIB_RGB_COLORS, &pBits, nullptr, 0);
+    if (dib && pBits)
+    {
+        HGDIOBJ oldBmp = ::SelectObject(tmpDC, dib);
+        HFONT aaFont = nullptr;
+        HGDIOBJ oldFont = nullptr;
+        if (m_has_logfont)
+        {
+            LOGFONTW lf = m_logfont;
+            lf.lfQuality = ANTIALIASED_QUALITY;
+            aaFont = ::CreateFontIndirectW(&lf);
+            oldFont = ::SelectObject(tmpDC, aaFont ? aaFont : m_font);
+        }
+        else if (m_font)
+        {
+            oldFont = ::SelectObject(tmpDC, m_font);
+        }
+
+        ::SetBkMode(tmpDC, OPAQUE);
+        ::SetBkColor(tmpDC, RGB(0, 0, 0));
+        ::SetTextColor(tmpDC, RGB(255, 255, 255));
+
+        CRect rcLocal(0, 0, w, h);
+        UINT fmt = DT_NOPREFIX | DT_VCENTER;
+        if (!multi_line) fmt |= DT_SINGLELINE;
+        if (align == Alignment::RIGHT) fmt |= DT_RIGHT;
+        else if (align == Alignment::CENTER) fmt |= DT_CENTER;
+        else fmt |= DT_LEFT;
+        ::DrawTextW(tmpDC, text, -1, &rcLocal, fmt);
+        ::GdiFlush();
+
+        const uint32_t* src = static_cast<const uint32_t*>(pBits);
+        BYTE cr = GetRValue(color), cg = GetGValue(color), cb = GetBValue(color);
+        for (int y = 0; y < h; ++y)
+        {
+            for (int x = 0; x < w; ++x)
+            {
+                uint32_t px = src[static_cast<size_t>(y) * w + x];
+                BYTE cov = static_cast<BYTE>((std::max)({ px & 0xFFu, (px >> 8) & 0xFFu, (px >> 16) & 0xFFu }));
+                if (cov == 0)
+                    continue;
+                BYTE sa = static_cast<BYTE>((static_cast<uint32_t>(cov) * alpha + 127) / 255);
+                BlendPixel(rect.left + x, rect.top + y, cr, cg, cb, sa);
+            }
+        }
+        if (oldFont) ::SelectObject(tmpDC, oldFont);
+        if (aaFont) ::DeleteObject(aaFont);
+        ::SelectObject(tmpDC, oldBmp);
+        ::DeleteObject(dib);
+    }
+    ::DeleteDC(tmpDC);
+}
+
+bool CTaskBarAlphaDrawCommon::DrawTextDirectWrite(const CRect& rect, LPCTSTR text, COLORREF color, Alignment align, bool multi_line, BYTE alpha)
+{
+    int w = rect.Width(), h = rect.Height();
+    if (!m_bits || w <= 0 || h <= 0 || !text || !*text || !m_has_logfont)
+        return false;
+
+    DWriteState& dw = GetDWriteState();
+    IDWriteTextFormat* fmt = dw.GetTextFormat(m_logfont);
+    IDWriteBitmapRenderTarget* rt = dw.GetRenderTarget(m_memDC, w, h);
+    if (!fmt || !rt)
+        return false;
+
+    fmt->SetWordWrapping(multi_line ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+    fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (align == Alignment::RIGHT)
+        fmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    else if (align == Alignment::CENTER)
+        fmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    else
+        fmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+
+    UINT32 textLen = static_cast<UINT32>(wcslen(text));
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(dw.factory->CreateTextLayout(text, textLen, fmt, static_cast<float>(w), static_cast<float>(h), &layout)) || !layout)
+        return false;
+
+    Microsoft::WRL::ComPtr<IDWriteRenderingParams> params;
+    dw.factory->CreateRenderingParams(&params);
+
+    HDC rtDC = rt->GetMemoryDC();
+    if (!rtDC || !dw.EnsureReadBuffer(m_memDC, w, h))
+        return false;
+
+    // Clear only the active region to black before drawing white glyphs.
+    RECT clearRc{ 0, 0, w, h };
+    ::FillRect(rtDC, &clearRc, static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+
+    CAlphaGlyphRenderer renderer(rt, params.Get());
+    if (FAILED(layout->Draw(nullptr, &renderer, 0.0f, 0.0f)))
+        return false;
+
+    // BitBlt into our own guaranteed top-down DIB so glyph orientation never depends on rtDC's internal layout.
+    if (!::BitBlt(dw.readDC, 0, 0, w, h, rtDC, 0, 0, SRCCOPY))
+        return false;
+    ::GdiFlush();
+
+    BYTE cr = GetRValue(color), cg = GetGValue(color), cb = GetBValue(color);
+    for (int y = 0; y < h; ++y)
+    {
+        const uint32_t* row = dw.readBits + static_cast<size_t>(y) * dw.readW;
+        for (int x = 0; x < w; ++x)
+        {
+            uint32_t px = row[x];
+            uint32_t b = px & 0xFFu;
+            uint32_t g = (px >> 8) & 0xFFu;
+            uint32_t r = (px >> 16) & 0xFFu;
+            BYTE cov = static_cast<BYTE>((r + g * 2u + b) >> 2);
+            if (cov == 0)
+                continue;
+            BYTE sa = static_cast<BYTE>((static_cast<uint32_t>(cov) * alpha + 127) / 255);
+            BlendPixel(rect.left + x, rect.top + y, cr, cg, cb, sa);
+        }
+    }
+    return true;
+}
+
+void CTaskBarAlphaDrawCommon::DrawWindowText(CRect rect, LPCTSTR lpszString, COLORREF color, Alignment align, bool draw_back_ground, bool multi_line, BYTE alpha)
+{
+    if (draw_back_ground)
+        FillRect(rect, m_back_color, m_back_alpha);
+    if (m_use_dwrite && DrawTextDirectWrite(rect, lpszString, color, align, multi_line, alpha))
+        return;
+    DrawTextGdiAlpha(rect, lpszString, color, align, multi_line, alpha);
+}
+
+int CTaskBarAlphaDrawCommon::GetTextWidth(LPCTSTR lpszString)
+{
+    if (!lpszString || !*lpszString)
+        return 0;
+    if (m_use_dwrite && m_has_logfont)
+    {
+        DWriteState& dw = GetDWriteState();
+        if (IDWriteTextFormat* fmt = dw.GetTextFormat(m_logfont))
+        {
+            fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
+            if (SUCCEEDED(dw.factory->CreateTextLayout(lpszString, static_cast<UINT32>(wcslen(lpszString)), fmt, 4096.0f, 128.0f, &layout)) && layout)
+            {
+                DWRITE_TEXT_METRICS metrics{};
+                if (SUCCEEDED(layout->GetMetrics(&metrics)))
+                    return static_cast<int>(std::ceil(metrics.widthIncludingTrailingWhitespace));
+            }
+        }
+    }
+    if (!m_memDC)
+        return 0;
+    SIZE sz{};
+    if (m_font) ::SelectObject(m_memDC, m_font);
+    ::GetTextExtentPoint32W(m_memDC, lpszString, static_cast<int>(wcslen(lpszString)), &sz);
+    return sz.cx;
 }
