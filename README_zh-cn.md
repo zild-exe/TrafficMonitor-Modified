@@ -1,11 +1,14 @@
 **简体中文 | [English](./README.md)**
 
-[![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 [![LICENSE](https://img.shields.io/badge/license-Anti%20996-blue.svg?style=flat-square)](https://github.com/996icu/996.ICU/blob/master/LICENSE)
 [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/zild-exe/TrafficMonitor-Modified/main.yml?branch=my-changes&label=Release%20CI&logo=github&style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/actions?query=workflow:"Release+CI")
 [![GitHub release](https://img.shields.io/github/release/zild-exe/TrafficMonitor-Modified.svg?style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/releases/latest)
 
+*原版 TrafficMonitor 由 [zhongyang219](https://github.com/zhongyang219/TrafficMonitor) 开发：*
+
 <a href="https://hellogithub.com/repository/5ef48af2b2794d4798b17d6539ec7305" target="_blank"><img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=5ef48af2b2794d4798b17d6539ec7305&claim_uid=CeVqou2T1dIvfQP" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
+
+[![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 
 # TrafficMonitor 简介
 
@@ -60,24 +63,104 @@ TrafficMonitor提供了标准版和Lite版两种版本可用。标准版包含�
 * 历史流量统计
 * 硬件信息监控
 * 插件系统
-# 使用说明
-
-**[点击这里](https://github.com/zhongyang219/TrafficMonitor/wiki)转到Wiki页面查看关于TrafficMonitor的详细说明文档。**
-
 # 截图
 
-主悬浮窗：
-![](./Screenshots/main1.png)
-
-右键菜单：
-![](./Screenshots/main.png)
-
-任务栏窗口：
-
-![](./Screenshots/taskbar.PNG)
-
-多彩皮肤：
-<img src="./Screenshots/skins.PNG" style="zoom:80%;" />
+<table>
+  <tr>
+    <th width="32%" align="left">说明</th>
+    <th width="68%" align="left">预览</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>悬浮窗与右键菜单</strong><br><br>
+      展示带自定义皮肤的桌面悬浮窗与现代深色右键菜单，可快速切换网络连接、打开连接详情、历史流量统计、显示设置、任务管理器、插件管理与选项设置。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/main.png" alt="Floating Window and Right-Click Menu" width="320" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>任务栏窗口</strong><br><br>
+      嵌入 Windows 任务栏显示上下行网速、RAM、CPU、SSD、GPU 占用率与温度，支持分项配色与平滑的 DirectWrite-only 渲染。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/taskbar.png" alt="Taskbar Widget" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>多彩皮肤</strong><br><br>
+      支持为悬浮窗更换多种自定义皮肤。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>更换皮肤</strong><br><br>
+      浏览并预览已安装皮肤，打开皮肤目录，或开启浅色/深色模式自动切换皮肤。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Floating Window（悬浮窗）</strong><br><br>
+      设置悬浮窗字体、字号、颜色（统一或分项）、显示文本、网速单位、内存显示方式、窗口行为（置顶、鼠标穿透、锁定位置、全屏隐藏）、鼠标提示与双击动作。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_floating_window.png" alt="Option Settings - Floating Window" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Taskbar（任务栏）</strong><br><br>
+      自定义任务栏窗口字体、文字与背景颜色、预设、透明度、显示项目与顺序、对齐方式、水平排列、项目间距、垂直边距、单位、显示显示器及双击动作。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_taskbar.png" alt="Option Settings - Taskbar" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Graphs &amp; Rendering（图表与渲染）</strong><br><br>
+      开关资源占用条与网速占用图（柱状/曲线模式、量程、颜色），并可在 4 种任务栏文本渲染模式（<code>GDI</code>、<code>GDI + Smooth Alpha</code>、<code>DirectWrite-only</code>、<code>Direct2D + DirectWrite</code>）间按清晰度与内存占用选择。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_graphs_rendering.png" alt="Option Settings - Graphs &amp; Rendering" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Monitoring（监控）</strong><br><br>
+      开关 CPU、GPU、硬盘、主板温度传感器，选择要监控的硬盘与 CPU 温度传感器、网络适配器、CPU 占用率获取方式以及刷新间隔（毫秒）。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_monitoring.png" alt="Option Settings - Monitoring" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Alerts（提醒）</strong><br><br>
+      设置在今日流量、内存占用率，以及 CPU、GPU、硬盘、主板温度超过阈值时弹出提醒通知。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_alerts.png" alt="Option Settings - Alerts" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>General（常规）</strong><br><br>
+      切换界面浅色/深色主题（图中为浅色模式）、开机自启、检查更新与更新源、界面语言、AppData 或便携模式存储位置、打开配置目录以及打开插件管理。
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_general.png" alt="Option Settings - General" width="640" />
+    </td>
+  </tr>
+</table>
 
 # 如何使用
 程序启动后在会在屏幕中显示一个显示网速的悬浮窗。在悬浮窗上点击鼠标右键可以弹出右键菜单。
@@ -106,7 +189,7 @@ TrafficMonitor支持将信息显示到任务栏。但是TrafficMonitor默认只�
 [皮肤制作教程 · zhongyang219/TrafficMonitor Wiki (github.com)](https://github.com/zhongyang219/TrafficMonitor/wiki/皮肤制作教程)
 
 # 选项设置
-<img src="./Screenshots/option.jpg" style="zoom:80%;" />
+<img src="./Screenshots/en_us/option_floating_window.png" style="zoom:80%;" />
 
 在右键菜单选择“选项...”可以进入选项设置。在选项设置对话框中，可以单独设置主窗口和任务栏窗口的文本颜色、字体、背景颜色、网速单位、显示的文本等。
 

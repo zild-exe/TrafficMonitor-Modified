@@ -1,11 +1,14 @@
 **[简体中文](./README_zh-cn.md) | English**
 
-[![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 [![LICENSE](https://img.shields.io/badge/license-Anti%20996-blue.svg?style=flat-square)](https://github.com/996icu/996.ICU/blob/master/LICENSE)
 [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/zild-exe/TrafficMonitor-Modified/main.yml?branch=my-changes&label=Release%20CI&logo=github&style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/actions?query=workflow:"Release+CI")
 [![GitHub release](https://img.shields.io/github/release/zild-exe/TrafficMonitor-Modified.svg?style=flat-square)](https://github.com/zild-exe/TrafficMonitor-Modified/releases/latest)
 
+*Original TrafficMonitor by [zhongyang219](https://github.com/zhongyang219/TrafficMonitor):*
+
 <a href="https://hellogithub.com/repository/5ef48af2b2794d4798b17d6539ec7305" target="_blank"><img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=5ef48af2b2794d4798b17d6539ec7305&claim_uid=CeVqou2T1dIvfQP" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
+
+[![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 
 # TrafficMonitor Introduction
 
@@ -61,31 +64,104 @@ See below for the functions comparison of the two versions.
 * Hardware information monitoring
 * Plug-in system
 
-# Instructions for use
-
-**[Click here](https://github.com/zhongyang219/TrafficMonitor/wiki) to go to the Wiki page to view detailed documentation on TrafficMonitor (Only Available in Chinese).**
-
 # Screenshots
 
-Main Floating Window:  
-![](./Screenshots/en_us/main1.png)  
-Right-Click Menu:  
-![](./Screenshots/en_us/main.png)  
-Taskbar Window  
-
-![](./Screenshots/en_us/taskbar.png)  
-
-Colorful Skins:  
-
-![](./Screenshots/skins.PNG)  
-
-Change Skins:  
-
-![](./Screenshots/en_us/selecte_skin.png)  
-
-Options:  
-
-<img src="./Screenshots/en_us/option.jpg" style="zoom:80%;" />  
+<table>
+  <tr>
+    <th width="32%" align="left">Description</th>
+    <th width="68%" align="left">Preview</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Floating Window &amp; Right-Click Menu</strong><br><br>
+      Shows the floating desktop window with a custom skin alongside the modern dark context menu for switching network connections, opening Connection Details, Historical Traffic Statistics, Display Settings, Task Manager, Plugin Manager, and Options.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/main.png" alt="Floating Window and Right-Click Menu" width="320" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Taskbar Widget</strong><br><br>
+      Embedded directly inside the Windows taskbar, showing upload/download speeds, RAM, CPU, SSD, GPU usage, and temperatures with custom per-item colors and smooth DirectWrite-only rendering.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/taskbar.png" alt="Taskbar Widget" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Colorful Skins</strong><br><br>
+      Supports multiple customizable skins for the floating window.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/skins.PNG" alt="Colorful Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Change Skins</strong><br><br>
+      Browse and preview available skins, open the skins folder, or enable automatic Light/Dark skin switching.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/selecte_skin.png" alt="Change Skins" width="520" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Floating Window</strong><br><br>
+      Configure the floating window font, font size, colors (single or per-item), display text labels, speed units, memory display format, window behavior (always on top, click-through, lock position, fullscreen auto-hide), hover tooltip, and double-click action.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_floating_window.png" alt="Option Settings - Floating Window" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Taskbar</strong><br><br>
+      Customize the taskbar widget font, text and background colors, presets, transparency, visible items and order, alignment, horizontal layout, item spacing, vertical margin, units, monitor selection, and double-click action.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_taskbar.png" alt="Option Settings - Taskbar" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Graphs &amp; Rendering</strong><br><br>
+      Toggle mini resource usage bars and network speed graphs (bar/plot mode, scale, color), and choose among 4 taskbar text rendering modes (<code>GDI</code>, <code>GDI + Smooth Alpha</code>, <code>DirectWrite-only</code>, and <code>Direct2D + DirectWrite</code>) with clear sharpness and memory trade-offs.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_graphs_rendering.png" alt="Option Settings - Graphs &amp; Rendering" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Monitoring</strong><br><br>
+      Enable or disable hardware temperature sensors (CPU, GPU, hard disk, motherboard), select which drive and CPU temperature sensor to track, choose network adapters, switch CPU acquisition method, and adjust refresh intervals in milliseconds.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_monitoring.png" alt="Option Settings - Monitoring" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Alerts</strong><br><br>
+      Configure threshold popup notifications when daily data usage, RAM usage, or CPU, GPU, hard disk, and motherboard temperatures exceed your chosen limits.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_alerts.png" alt="Option Settings - Alerts" width="640" />
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>General</strong><br><br>
+      Switch between Light and Dark UI theme (shown in Light mode), toggle startup autorun, check for updates and pick an update source, choose UI language, switch between AppData and portable config storage, open the config folder, and open Plugin Manager.
+    </td>
+    <td align="center">
+      <img src="./Screenshots/en_us/option_general.png" alt="Option Settings - General" width="640" />
+    </td>
+  </tr>
+</table>
 
 # How to Use
 
@@ -115,7 +191,7 @@ Click the link below for detailed instruction on skin making:
 [皮肤制作教程 · zhongyang219/TrafficMonitor Wiki (github.com)](https://github.com/zhongyang219/TrafficMonitor/wiki/皮肤制作教程)
 
 # Configuring Options
-<img src="./Screenshots/en_us/option.jpg" style="zoom:80%;" /><br>
+<img src="./Screenshots/en_us/option_floating_window.png" style="zoom:80%;" /><br>
 Choosing "Options..." in the pop-up menu allows users to access the options configuration. In the dialog box of options configuration, the user can set the text color, text font, background color, net speed unit, and displayed text etc. for the main window and task window separately. 
 
 In "Regular Configurations", users can change the settings on whether the program conducts auto-update and whether the program runs automatically when the computer starts up. Users can also configure when notifications need to be sent. 
